@@ -1,0 +1,180 @@
+# 产业链投研可视化工作台 — MVP 唯一规格书（SPEC）
+
+> **状态**：M0 冻结基线（变更须经人工确认并同步更新 `docs/PROGRESS.md`）
+> **定位**：个人 / 小团队深度投研工作台（PC Web 优先），底层采用多主题通用产业链图谱架构，MVP 首期以 **华为昇腾（Ascend）产业链** 切入。
+
+---
+
+## 1. 产品目标与 MVP 范围红线
+
+### 1.1 核心价值
+1. **一眼看清身位**：通过自左向右的分层产业链流向图（上游 → 中游 → 下游）及泳道内细分赛道分组，明确每家 A 股公司在华为昇腾链中所处环节，以及直接供应、二级间接供应、股权参股的真实传导路径。
+2. **个股深度速查**：点击任意节点即高亮其上下游穿透路径，并滑出右侧精炼投研抽屉，集中呈现**供应产品、市场份额、技术壁垒、证据来源与当前基本面（含近 4 季/近 3 年营收利润柱状图）**。
+3. **持续可维护**：支持在 Web 界面内联新增/修改标的、供应产品、份额、壁垒、证据来源与上下游连线；定量行情与财报由多源自动降级同步管线维护，并支持手动补录与防覆盖锁定。
+
+### 1.2 In-Scope（MVP 必做）
+- 分层产业链流向图谱（React Flow + 泳道内细分赛道分组容器 + 缩放/拖拽/适应画布/小地图）
+- **路径高亮与上下游穿透**：点击节点双向追溯通往核心锚点（华为昇腾）及上下游邻接的完整链路，淡化无关节点，画布平滑居中避开抽屉遮挡
+- 顶部工具栏：主题切换（MVP 预置 `huawei-ascend`）、股票代码/简称/细分环节搜索定位、快速筛选（全部 / 仅直接供应 / 仅 A 股）、新增标的/关系入口、手动同步行情/财报按钮
+- 右侧滑出式**精炼投研详情抽屉（6 大模块）** + ECharts 近 4 季 / 近 3 年双 Tab 迷你柱状图
+- 前端内联编辑闭环：编辑单股定位/壁垒/产品/份额/证据/连线，新增 A 股代码自动拉取基础信息建档
+- 三层数据管线：`jys-chain` 产业链发现与草稿导入适配器 + AkShare 多源降级行情/财报同步 + 证据驱动定性精修
+- 25–40 家华为昇腾全链条精选 A 股标的 + 关键非上市中继节点（如超聚变、华鲲振宇等）+ Windows 一键启动脚本
+
+### 1.3 Out-of-Scope（V2 演进，MVP 严禁擅自加塞）
+- 节点热力着色切换（涨跌幅 / PE / 纯度热力图模式）
+- 同环节多股横向对比大表
+- 画布自由拖拽连线建边（MVP 使用表单维护连线）
+- 个股日 K 线图、完整三张财务报表、券商一致预期
+- AI 自动解析研报 PDF、多用户权限鉴权与云端部署
+
+---
+
+## 2. 华为昇腾产业链分层拓扑规范
+
+### 2.1 三大主泳道（`THEME_LAYERS`）
+1. **`upstream`（上游：核心芯片与硬件零部件）**
+   - 典型细分赛道：芯片设计与封测、高频高速 PCB / CCL / ABF 载板、液冷散热、服务器电源 / DrMOS、光通信 / 光模块、高速铜互连与连接器
+2. **`midstream`（中游：昇腾核心锚点与整机硬件）**
+   - **核心锚点（`CORE_ANCHOR`）**：`华为昇腾（Ascend）`（全场唯一不可删除的深色锚点）
+   - **A 股整机与板卡**：昇腾整机 OEM/ODM、昇腾部件伙伴、APN 硬件伙伴、AI 服务器代工
+   - **非上市中继实体（`UNLISTED`）**：如超聚变、华鲲振宇、华为数字能源等，用于承载 `A股公司 → 供货/参股中继实体 → 华为昇腾` 的真实间接穿透路径
+3. **`downstream`（下游：算力基建与软件应用生态）**
+   - 典型细分赛道：异构计算架构 / CANN / MindSpore 软件生态、智算中心与算力租赁运维、行业大模型与垂直应用
+
+### 2.2 关联层级与连线语义
+- **节点 `entity_type`**：`CORE_ANCHOR` | `A_SHARE` | `UNLISTED`
+- **节点 `relation_tier`**（相对当前主题核心锚点的定位）：
+  - `CORE`：核心锚点本身
+  - `DIRECT`：直接供应 / 官方认证直接伙伴
+  - `INDIRECT`：二级间接供应（经由整机厂或非上市中继实体传导）
+  - `EQUITY`：股权参股 / 资本关联
+- **边 `relation_type`**：
+  - `DIRECT_SUPPLY`：直接供应 / 核心合作（聚焦态实线流光）
+  - `INDIRECT_SUPPLY`：二级间接供应（聚焦态细腻虚线动画）
+  - `EQUITY`：股权参股 / 关联（聚焦态琥珀色点划线）
+  - `ECOSYSTEM`：生态合作 / 下游算力采购与应用适配（聚焦态青蓝色实线）
+- **证据可信度 `credibility`**：
+  - `CONFIRMED`（实锤）：华为官网伙伴名录 / 上市公司定期报告与临时公告 / 互动易明确回复
+  - `HIGH`（高可信）：主流券商深度研报 / 权威行业拆解 / 韭研公社产业库高认可线索（无夸大标记）
+  - `UNVERIFIED`（待验证）：市场传导线索或社区存在夸大质疑（`exaggerated_count > 0`），界面灰标警示
+
+---
+
+## 3. 通用多主题数据模型（SQLite + SQLAlchemy 2.0）
+
+**核心解耦原则**：公司静态信息、每日行情与历史财报挂载在全局 `entities` 上跨主题共享；公司在某条产业链中的泳道位置、供应产品、市场份额、技术壁垒、证据来源与上下游连线全部挂载在 `theme_id` 下严格隔离。
+
+### 3.1 核心表结构
+
+1. **`themes`**
+   - `id` (PK), `slug` (UNIQUE, e.g. `huawei-ascend`), `name`, `description`, `core_entity_id` (FK -> `entities.id`, nullable on create then linked), `catalyst_summary` (TEXT, 当期产业催化摘要), `created_at`, `updated_at`
+2. **`theme_layers`**
+   - `id` (PK), `theme_id` (FK -> `themes.id`, CASCADE), `code` (`upstream` / `midstream` / `downstream`), `name`, `sort_order`
+   - UNIQUE(`theme_id`, `code`)
+3. **`entities`**
+   - `id` (PK), `entity_type` (`A_SHARE` / `UNLISTED` / `CORE_ANCHOR`), `stock_code` (UNIQUE nullable, A 股为 6 位数字如 `000034`), `name` (NOT NULL), `industry` (申万行业, nullable), `created_at`, `updated_at`
+4. **`theme_entities`**（标的在特定产业链中的研究档案）
+   - `id` (PK), `theme_id` (FK, CASCADE), `entity_id` (FK, CASCADE), `layer_id` (FK -> `theme_layers.id`)
+   - `sub_segment` (细分环节名，用于泳道内分组容器), `relation_tier` (`CORE` / `DIRECT` / `INDIRECT` / `EQUITY`)
+   - `credibility` (`CONFIRMED` / `HIGH` / `UNVERIFIED`)
+   - `moat_tags_json` (JSON 数组，如 `["国产唯一","深度联合研发"]`)
+   - `tech_barrier_md` (TEXT，技术壁垒与护城河详述，支持 Markdown)
+   - `revenue_exposure` (STRING，昇腾业务营收占比估算或定性说明)
+   - `jys_logic` (TEXT nullable，来自 `jys-chain` 的原始社区核心逻辑摘要)
+   - `jys_exaggerated_count` (INT default 0)
+   - `pos_x` / `pos_y` (FLOAT nullable，预留手工坐标微调)
+   - `updated_at`
+   - UNIQUE(`theme_id`, `entity_id`)
+5. **`supplied_products`**
+   - `id` (PK), `theme_entity_id` (FK -> `theme_entities.id`, CASCADE)
+   - `product_name`, `target_customer` (直接交付对象如华为/超聚变/拓维信息), `market_share` (份额区间或行业地位描述), `description`
+6. **`theme_relations`**
+   - `id` (PK), `theme_id` (FK, CASCADE), `source_entity_id` (FK -> `entities.id`, CASCADE), `target_entity_id` (FK -> `entities.id`, CASCADE)
+   - `relation_type` (`DIRECT_SUPPLY` / `INDIRECT_SUPPLY` / `EQUITY` / `ECOSYSTEM`)
+   - `edge_label` (连线胶囊短标签，如 `高速背板连接器`、`昇腾整机`)
+   - `strength` (`CORE` / `NORMAL`)
+   - UNIQUE(`theme_id`, `source_entity_id`, `target_entity_id`, `relation_type`)
+7. **`research_evidences`**
+   - `id` (PK), `theme_entity_id` (FK -> `theme_entities.id`, CASCADE)
+   - `source_type` (`OFFICIAL_PARTNER` / `ANNOUNCEMENT` / `HUDONGYI` / `REPORT` / `JYS_CHAIN` / `INTERVIEW`)
+   - `title`, `url` (nullable), `excerpt` (关键摘录), `published_date` (nullable, `YYYY-MM-DD`)
+8. **`market_snapshots`**
+   - `id` (PK), `entity_id` (FK -> `entities.id`, CASCADE), `trade_date` (`YYYY-MM-DD`)
+   - `close_price`, `pct_chg` (%), `total_mv` (亿元), `pe_ttm` (nullable), `pb` (nullable)
+   - `data_source` (e.g. `akshare_em` / `akshare_sina` / `manual`), `updated_at`
+   - UNIQUE(`entity_id`, `trade_date`)
+9. **`financial_reports`**
+   - `id` (PK), `entity_id` (FK -> `entities.id`, CASCADE)
+   - `report_period` (如 `2026Q3`、`2025FY`), `period_type` (`QUARTER` / `ANNUAL`)
+   - `revenue` (亿元), `revenue_yoy` (%), `net_profit` (归母净利润亿元), `net_profit_yoy` (%)
+   - `gross_margin` (%), `net_margin` (%), `rd_ratio` (%), `roe` (%)
+   - `manual_override` (BOOL default False，开启后自动同步跳过该记录)
+   - `data_source`, `updated_at`
+   - UNIQUE(`entity_id`, `report_period`, `period_type`)
+10. **`sync_logs`**
+    - `id` (PK), `sync_type` (`MARKET` / `FINANCIALS` / `JYS_IMPORT`), `status` (`SUCCESS` / `PARTIAL` / `FAILED`)
+    - `total_count`, `success_count`, `failed_items_json`, `provider_used`, `started_at`, `finished_at`, `message`
+
+---
+
+## 4. 三层数据获取架构与防幻觉铁律
+
+### 4.1 层级分工
+1. **产业链发现与草稿初建层（`jys-chain` Adapter）**
+   - 通过松耦合适配器 `backend/app/services/jys_adapter.py` 对接本地仓库 `d:\Workspace\jys-chain`：
+     - 模式 A：直接读取 `jys-chain` 导出的标准化 JSON（零浏览器依赖，适合离线/快速导入）；
+     - 模式 B：调用 `jys_crawler.JysClient` 按关键词按需拉取（复用其本机 Edge/Chrome 采集与缓存）。
+   - 导入规则：默认 `exclude_fake=True`（过滤社区标假股）；自动识别非 6 位 A 股代码的实体为 `UNLISTED` 或跳过；将 `exaggerated_count > 0` 的标的初始可信度降级为 `UNVERIFIED` 并警示。
+2. **定量行情与基本面层（多源自动降级 `DataProvider`）**
+   - **日行情与估值**：主源 `AkShare 东财全市场批量接口`（1 次请求拿全 A 股，< 3 秒）→ 失败自动降级 `AkShare 新浪/腾讯个股接口` → 全失败保留 SQLite 上次成功快照并触发前端滞后告警。
+   - **定期财报**：主源 `AkShare 东财财务指标 + 利润表` → 失败降级 `Baostock / 新浪财务摘要` → 全失败保留历史快照并在 `sync_logs` 记录失败代码供单股重试。
+   - **网络与限流**：默认跟随当前本地网络环境，预留 `.env` 开关 `BYPASS_PROXY_FOR_CN_DATA=false`（遇代理断连可一键切换国内财经源直连）；财报串行限流（1–2 秒/股 + 指数退避重试），仅周更或按需触发。
+   - **数值清洗与手动锁定**：所有 `NaN`、`Inf`、负 PE 等异常值统一清洗为 `null`（前端展示 `—` 并悬停说明原因）；凡 `manual_override=True` 的记录受保护，自动同步不得覆盖。
+3. **定性深度投研层（防幻觉铁律）**
+   - 每家 A 股标的必须携带至少 1 条 `RESEARCH_EVIDENCES`，严禁写入 `TODO`、`TBD`、`待补充`、`示例` 等占位文本。
+   - **市场份额禁编造红线**：无公开研报或公告口径佐证时，严禁捏造精确百分比市场份额，必须诚实标注行业地位（如 `核心主供 / 头部供应商（待草根调研补充精确份额）`）。
+   - M1（8–10 家）与 M4（25–40 家）种子数据入库前，须输出《标的清单 + 层级定位 + 核心证据出处表》供人工复核。
+
+---
+
+## 5. 核心 API 契约（FastAPI `/api`）
+
+| 方法与路径 | 说明 |
+| :--- | :--- |
+| `GET /api/health` | 健康检查，返回 DB 状态与当前版本 |
+| `GET /api/themes` | 获取全部产业链主题列表 |
+| `GET /api/themes/{slug}/graph` | 一次返回主题元数据、3 大泳道、全部节点（聚合最新行情、市值、涨跌幅、细分赛道、产品数）及全部有向边 |
+| `GET /api/themes/{slug}/entities/{entity_id}` | 返回标的完整详情：定位、穿透路径摘要、供应产品与份额、技术壁垒、证据列表、上下游邻接节点、最新行情与近 4 季/近 3 年财报 |
+| `POST /api/themes/{slug}/entities` | 新增标的到当前主题（若为新 A 股 6 位代码，自动创建全局 `entities` 并可异步/同步拉取基础行情） |
+| `PUT /api/themes/{slug}/entities/{entity_id}` | 更新标的在当前主题下的定位、壁垒、供应产品列表、证据列表（全量替换子列表事务提交） |
+| `DELETE /api/themes/{slug}/entities/{entity_id}` | 从当前主题移除该标的（级联清理主题内产品、证据与相关连线，不误删跨主题共享的 `entities`） |
+| `PUT /api/entities/{entity_id}/financials` | 手动补录或修正某报告期财务指标并设置 `manual_override=True`（支持传 `manual_override=False` 解锁） |
+| `POST /api/themes/{slug}/relations` | 新增一条上下游或股权关系边 |
+| `DELETE /api/themes/{slug}/relations/{relation_id}` | 删除指定关系边 |
+| `POST /api/sync/market` | 手动触发当前主题全部（或指定 `stock_codes`）日频行情与估值同步 |
+| `POST /api/sync/financials` | 手动触发全部（或指定 `stock_codes`）季/年报同步 |
+| `GET /api/sync/status` | 返回最近一次行情与财报同步时间、数据源、成功数及失败列表 |
+| `POST /api/themes/{slug}/import-jys` | 从 `jys-chain` JSON 文件或实时抓取结果生成/预览候选标的草稿 |
+
+---
+
+## 6. 技术栈与目录结构约定
+
+- **前端**：React 18 + TypeScript + Vite + Tailwind CSS + `@xyflow/react` (React Flow v12) + ECharts + TanStack Query + Zustand + Lucide Icons + Vitest
+- **后端**：Python 3.11+ + FastAPI + SQLAlchemy 2.0 + Pydantic v2 + SQLite + AkShare (+ Baostock/新浪降级) + APScheduler + pytest + httpx
+
+```text
+d:/Workspace/investment/
+├── .agent/rules/project-guardrails.md   # 工作区永久防漂移与防偷懒规则
+├── docs/
+│   ├── SPEC.md                          # 本文档（唯一规格书）
+│   ├── DESIGN_SYSTEM.md                 # 现代极简浅色研报风设计规范
+│   └── PROGRESS.md                      # 里程碑进度与验收日志
+├── scripts/
+│   ├── validate_seed.py                 # 种子数据完整性与拓扑连通性硬门禁
+│   ├── test_validate_seed.py            # 校验脚本正负向自动化测试
+│   └── dev.ps1                          # Windows 一键启动前后端（M4）
+├── backend/                             # FastAPI + SQLite + 多源同步 + jys 适配（M1起）
+└── frontend/                            # React + React Flow + ECharts（M1起）
+```
