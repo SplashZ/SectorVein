@@ -1,0 +1,292 @@
+"""Read APIs for supply-chain themes, graph topology, entity details, and sync status."""
+
+from __future__ import annotations
+
+import json
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, selectinload
+
+from ..database import get_db
+from ..models import (
+    Entity,
+    FinancialReport,
+    MarketSnapshot,
+    SyncLog,
+    Theme,
+    ThemeEntity,
+    ThemeLayer,
+    ThemeRelation,
+)
+from ..schemas import (
+    EntityDetailOut,
+    FinancialReportOut,
+    GraphEdgeOut,
+    GraphNodeOut,
+    MarketSnapshotOut,
+    NeighborEntityOut,
+    ResearchEvidenceOut,
+    SuppliedProductOut,
+    SyncLogOut,
+    SyncStatusOut,
+    ThemeGraphOut,
+    ThemeLayerOut,
+    ThemeSummaryOut,
+)
+
+router = APIRouter(prefix="/api", tags=["themes"])
+
+
+def _safe_json_list(raw: str | None) -> list[str]:
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+        return [str(item) for item in parsed] if isinstance(parsed, list) else []
+    except json.JSONDecodeError:
+        return []
+
+
+def _latest_market_map(db: Session, entity_ids: list[int]) -> dict[int, MarketSnapshot]:
+    if not entity_ids:
+        return {}
+    rows = db.scalars(
+        select(MarketSnapshot)
+        .where(MarketSnapshot.entity_id.in_(entity_ids))
+        .order_by(MarketSnapshot.entity_id, MarketSnapshot.trade_date.desc())
+    ).all()
+    latest: dict[int, MarketSnapshot] = {}
+    for row in rows:
+        if row.entity_id not in latest:
+            latest[row.entity_id] = row
+    return latest
+
+
+def _theme_summary(db: Session, theme: Theme) -> ThemeSummaryOut:
+    members = db.execute(
+        select(Entity.entity_type, func.count(ThemeEntity.id))
+        .join(ThemeEntity, ThemeEntity.entity_id == Entity.id)
+        .where(ThemeEntity.theme_id == theme.id)
+        .group_by(Entity.entity_type)
+    ).all()
+    total = sum(count for _, count in members)
+    a_share = sum(count for etype, count in members if etype == "A_SHARE")
+    return ThemeSummaryOut(
+        id=theme.id,
+        slug=theme.slug,
+        name=theme.name,
+        description=theme.description,
+        core_entity_id=theme.core_entity_id,
+        catalyst_summary=theme.catalyst_summary,
+        entity_count=total,
+        a_share_count=a_share,
+    )
+
+
+@router.get("/themes", response_model=list[ThemeSummaryOut])
+def list_themes(db: Session = Depends(get_db)) -> list[ThemeSummaryOut]:
+    themes = db.scalars(select(Theme).order_by(Theme.id.asc())).all()
+    return [_theme_summary(db, t) for t in themes]
+
+
+@router.get("/themes/{slug}/graph", response_model=ThemeGraphOut)
+def get_theme_graph(slug: str, db: Session = Depends(get_db)) -> ThemeGraphOut:
+    theme = db.scalar(select(Theme).where(Theme.slug == slug))
+    if theme is None:
+        raise HTTPException(status_code=404, detail=f"Theme '{slug}' not found")
+
+    layers = db.scalars(
+        select(ThemeLayer).where(ThemeLayer.theme_id == theme.id).order_by(ThemeLayer.sort_order.asc())
+    ).all()
+
+    theme_entities = db.scalars(
+        select(ThemeEntity)
+        .where(ThemeEntity.theme_id == theme.id)
+        .options(
+            selectinload(ThemeEntity.entity),
+            selectinload(ThemeEntity.layer),
+            selectinload(ThemeEntity.products),
+            selectinload(ThemeEntity.evidences),
+        )
+        .order_by(ThemeEntity.id.asc())
+    ).all()
+
+    entity_ids = [te.entity_id for te in theme_entities]
+    market_map = _latest_market_map(db, entity_ids)
+
+    nodes: list[GraphNodeOut] = []
+    for te in theme_entities:
+        ent = te.entity
+        snap = market_map.get(ent.id)
+        nodes.append(
+            GraphNodeOut(
+                entity_id=ent.id,
+                theme_entity_id=te.id,
+                entity_type=ent.entity_type,
+                stock_code=ent.stock_code,
+                name=ent.name,
+                industry=ent.industry,
+                layer_code=te.layer.code,
+                sub_segment=te.sub_segment,
+                relation_tier=te.relation_tier,
+                credibility=te.credibility,
+                moat_tags=_safe_json_list(te.moat_tags_json),
+                primary_product=te.products[0].product_name if te.products else None,
+                products_count=len(te.products),
+                evidences_count=len(te.evidences),
+                jys_exaggerated_count=te.jys_exaggerated_count,
+                pos_x=te.pos_x,
+                pos_y=te.pos_y,
+                market=MarketSnapshotOut.model_validate(snap) if snap else None,
+            )
+        )
+
+    relations = db.scalars(
+        select(ThemeRelation).where(ThemeRelation.theme_id == theme.id).order_by(ThemeRelation.id.asc())
+    ).all()
+
+    edges = [
+        GraphEdgeOut(
+            id=rel.id,
+            source_entity_id=rel.source_entity_id,
+            target_entity_id=rel.target_entity_id,
+            relation_type=rel.relation_type,
+            edge_label=rel.edge_label,
+            strength=rel.strength,
+        )
+        for rel in relations
+    ]
+
+    return ThemeGraphOut(
+        theme=_theme_summary(db, theme),
+        layers=[ThemeLayerOut.model_validate(l) for l in layers],
+        nodes=nodes,
+        edges=edges,
+    )
+
+
+@router.get("/themes/{slug}/entities/{entity_id}", response_model=EntityDetailOut)
+def get_theme_entity_detail(slug: str, entity_id: int, db: Session = Depends(get_db)) -> EntityDetailOut:
+    theme = db.scalar(select(Theme).where(Theme.slug == slug))
+    if theme is None:
+        raise HTTPException(status_code=404, detail=f"Theme '{slug}' not found")
+
+    te = db.scalar(
+        select(ThemeEntity)
+        .where(ThemeEntity.theme_id == theme.id, ThemeEntity.entity_id == entity_id)
+        .options(
+            selectinload(ThemeEntity.entity),
+            selectinload(ThemeEntity.layer),
+            selectinload(ThemeEntity.products),
+            selectinload(ThemeEntity.evidences),
+        )
+    )
+    if te is None:
+        raise HTTPException(status_code=404, detail=f"Entity {entity_id} not found in theme '{slug}'")
+
+    ent = te.entity
+    snap = db.scalar(
+        select(MarketSnapshot)
+        .where(MarketSnapshot.entity_id == ent.id)
+        .order_by(MarketSnapshot.trade_date.desc())
+        .limit(1)
+    )
+
+    rels = db.scalars(
+        select(ThemeRelation).where(
+            ThemeRelation.theme_id == theme.id,
+            (ThemeRelation.source_entity_id == ent.id) | (ThemeRelation.target_entity_id == ent.id),
+        )
+    ).all()
+
+    neighbor_ids = {
+        rel.source_entity_id if rel.target_entity_id == ent.id else rel.target_entity_id for rel in rels
+    }
+    neighbor_entities: dict[int, Entity] = {}
+    if neighbor_ids:
+        for ne in db.scalars(select(Entity).where(Entity.id.in_(neighbor_ids))).all():
+            neighbor_entities[ne.id] = ne
+
+    neighbors: list[NeighborEntityOut] = []
+    for rel in rels:
+        if rel.target_entity_id == ent.id:
+            other = neighbor_entities.get(rel.source_entity_id)
+            direction = "UPSTREAM"
+        else:
+            other = neighbor_entities.get(rel.target_entity_id)
+            direction = "DOWNSTREAM"
+        if other:
+            neighbors.append(
+                NeighborEntityOut(
+                    entity_id=other.id,
+                    name=other.name,
+                    stock_code=other.stock_code,
+                    entity_type=other.entity_type,
+                    relation_type=rel.relation_type,
+                    edge_label=rel.edge_label,
+                    direction=direction,
+                )
+            )
+
+    fin_q = db.scalars(
+        select(FinancialReport)
+        .where(FinancialReport.entity_id == ent.id, FinancialReport.period_type == "QUARTER")
+        .order_by(FinancialReport.report_period.desc())
+        .limit(4)
+    ).all()
+    fin_a = db.scalars(
+        select(FinancialReport)
+        .where(FinancialReport.entity_id == ent.id, FinancialReport.period_type == "ANNUAL")
+        .order_by(FinancialReport.report_period.desc())
+        .limit(3)
+    ).all()
+
+    return EntityDetailOut(
+        entity_id=ent.id,
+        theme_entity_id=te.id,
+        entity_type=ent.entity_type,
+        stock_code=ent.stock_code,
+        name=ent.name,
+        industry=ent.industry,
+        layer_code=te.layer.code,
+        layer_name=te.layer.name,
+        sub_segment=te.sub_segment,
+        relation_tier=te.relation_tier,
+        credibility=te.credibility,
+        moat_tags=_safe_json_list(te.moat_tags_json),
+        tech_barrier_md=te.tech_barrier_md,
+        revenue_exposure=te.revenue_exposure,
+        jys_logic=te.jys_logic,
+        jys_exaggerated_count=te.jys_exaggerated_count,
+        updated_at=te.updated_at,
+        market=MarketSnapshotOut.model_validate(snap) if snap else None,
+        products=[SuppliedProductOut.model_validate(p) for p in te.products],
+        evidences=[ResearchEvidenceOut.model_validate(ev) for ev in te.evidences],
+        neighbors=neighbors,
+        financials_quarterly=[FinancialReportOut.model_validate(r) for r in reversed(fin_q)],
+        financials_annual=[FinancialReportOut.model_validate(r) for r in reversed(fin_a)],
+    )
+
+
+@router.get("/sync/status", response_model=SyncStatusOut)
+def get_sync_status(db: Session = Depends(get_db)) -> SyncStatusOut:
+    def _latest(sync_type: str) -> SyncLogOut | None:
+        log = db.scalar(
+            select(SyncLog).where(SyncLog.sync_type == sync_type).order_by(SyncLog.id.desc()).limit(1)
+        )
+        if log is None:
+            return None
+        return SyncLogOut(
+            sync_type=log.sync_type,
+            status=log.status,
+            total_count=log.total_count,
+            success_count=log.success_count,
+            failed_items=_safe_json_list(log.failed_items_json),
+            provider_used=log.provider_used,
+            started_at=log.started_at,
+            finished_at=log.finished_at,
+            message=log.message,
+        )
+
+    return SyncStatusOut(market=_latest("MARKET"), financials=_latest("FINANCIALS"))

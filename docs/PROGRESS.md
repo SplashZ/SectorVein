@@ -12,8 +12,8 @@
 | 阶段 | 名称 | 状态 | 验收门禁摘要 |
 | :--- | :--- | :--- | :--- |
 | **M0** | 规范与门禁落盘 | `DONE` | 4 份唯一事实源文档齐备；`validate_seed.py` 正负向自测全绿；Git 初始化提交 |
-| **M1** | 视觉样板与图谱穿透（视觉拍板关） | `NEXT` | 后端骨架 + 8–10 家全链路真实样本；路径穿透 Vitest 单测 + API pytest；0 重叠/0 报错 + 浏览器高清截图拍板 |
-| **M2** | 详情抽屉与 AkShare 多源同步 | `PENDING` | 6 大投研模块抽屉 + ECharts 近 4 季/3 年双 Tab；多源降级与异常韧性测试；浏览器实操 + 0 报错 + 截图验收 |
+| **M1** | 视觉样板与图谱穿透（视觉拍板关） | `DONE` | 后端骨架 + 11 家 A 股 + 1 非上市中继；路径穿透 Vitest 5/5 + API pytest 4/4；0 重叠/0 报错 + 浏览器高清截图已交付 |
+| **M2** | 详情抽屉与 AkShare 多源同步 | `NEXT` | 6 大投研模块抽屉 + ECharts 近 4 季/3 年双 Tab；多源降级与异常韧性测试；浏览器实操 + 0 报错 + 截图验收 |
 | **M3** | 前端编辑、手动锁定与快速建档闭环 | `PENDING` | CRUD + 多主题隔离 pytest；前端新增/修改/删边/手动覆盖财务 → F5 硬刷新持久化核对 |
 | **M4** | 华为昇腾 25–40 家全链条标的与终验 | `PENDING` | 全量标的通过 `validate_seed.py`；30+ 节点 0 重叠 & 抽屉防遮挡 DOM 断言；`scripts/dev.ps1` 冷启动冒烟 + 终验截图 |
 
@@ -31,14 +31,14 @@
 
 ---
 
-## M1：视觉样板与图谱穿透 Checklist（待启动）
+## M1：视觉样板与图谱穿透 Checklist（已完成，待用户视觉拍板进 M2）
 
-- [ ] 先基于 `jys-chain` 华为昇腾数据 + 公开权威信源，输出 8–10 家跨上中下游（含非上市中继节点）样板清单与依据表供用户复核
-- [ ] 搭建 `backend/`（FastAPI + SQLAlchemy 2.0 + SQLite + 种子导入 + 读接口）
-- [ ] 搭建 `frontend/`（React 18 + TS + Vite + Tailwind + React Flow v12 浅色研报风泳道分组画布）
-- [ ] 实现并单测 `graphTraversal`（直接、二级中继、双向穿透、环路保护、筛选防悬空边）
-- [ ] 实现顶部搜索定位与快速筛选（全部 / 仅直接供应 / 仅 A 股）
-- [ ] 门禁通过：`validate_seed.py`、`pytest`、`vitest`、`tsc --noEmit`、`vite build`、浏览器 0 报错/0 重叠 + 高清视觉截图拍板
+- [x] 先基于 `jys-chain` 华为昇腾数据 + 公开权威信源，输出 11 家 A 股 + 1 非上市中继（华鲲振宇）样板清单与依据表并获用户确认
+- [x] 搭建 `backend/`（FastAPI + SQLAlchemy 2.0 + SQLite + 幂等种子导入 + 读接口）
+- [x] 搭建 `frontend/`（React 18 + TS + Vite + Tailwind + React Flow v12 浅色研报风泳道分组画布）
+- [x] 实现并单测 `graphTraversal`（直接、二级中继、双向穿透、环路保护、双边路径去重、筛选防悬空边）
+- [x] 实现顶部搜索定位、快速筛选（全部 / 仅直接供应 / 仅 A 股）、可折叠小地图与整条穿透路径防遮挡居中聚焦
+- [x] 门禁通过：`validate_seed.py`、`pytest` (4/4)、`vitest` (5/5)、`tsc --noEmit` & `vite build` (0 错)、浏览器 0 报错/0 重叠 + 3 张高清实景截图
 
 ---
 
@@ -75,3 +75,8 @@
   - 落盘 `docs/SPEC.md`、`docs/DESIGN_SYSTEM.md`、`docs/PROGRESS.md`、`.agent/rules/project-guardrails.md`、`.gitignore`、`scripts/validate_seed.py`、`scripts/test_validate_seed.py`。
   - 门禁实测：`python scripts/test_validate_seed.py` — `Ran 8 tests in 0.002s -> OK`（涵盖正向合法种子校验，以及 `TBD`/中文占位符、缺证据、非法 6 位代码、孤立节点、无效单边中继节点、悬空边与重复边 7 类负向拦截）。
   - Git 本地仓库（`main` 分支）已初始化并提交 M0 检查点。
+- **2026-12-03 · M1 通过（待用户视觉拍板）**：
+  - 种子门禁：`python scripts/validate_seed.py backend/data/seed_ascend.json` → `PASS`（3 泳道、13 节点 [11 A 股 + 1 核心锚点 + 1 非上市中继]、15 条关系边、0 错误 0 警告）。
+  - 后端门禁：`pytest backend/tests/test_api_m1.py -v` → `4 passed in 1.79s`。
+  - 前端门禁：`npm run test --prefix frontend` → `5 passed (5)`；`npm run build --prefix frontend`（`tsc --noEmit && vite build`）→ 0 报错构建通过。
+  - 浏览器实景 QA（`1440×900`，`http://127.0.0.1:5173/`）：全程 `0` console error、`0` 4xx/5xx 网络失败、`13/13` 卡片包围盒 `0` 重叠；实测并修复小地图遮挡、同列斜穿连线、整条路径居中防抽屉遮挡与双边路径去重，复验通过。

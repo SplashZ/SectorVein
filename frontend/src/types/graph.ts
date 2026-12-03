@@ -1,0 +1,158 @@
+export type EntityType = 'CORE_ANCHOR' | 'A_SHARE' | 'UNLISTED';
+export type RelationTier = 'CORE' | 'DIRECT' | 'INDIRECT' | 'EQUITY';
+export type Credibility = 'CONFIRMED' | 'HIGH' | 'UNVERIFIED';
+export type RelationType = 'DIRECT_SUPPLY' | 'INDIRECT_SUPPLY' | 'EQUITY' | 'ECOSYSTEM';
+export type QuickFilter = 'ALL' | 'DIRECT_ONLY' | 'A_SHARE_ONLY';
+
+export interface ThemeSummary {
+  id: number;
+  slug: string;
+  name: string;
+  description: string;
+  core_entity_id: number | null;
+  catalyst_summary: string;
+  entity_count: number;
+  a_share_count: number;
+}
+
+export interface ThemeLayer {
+  id: number;
+  code: string;
+  name: string;
+  sort_order: number;
+}
+
+export interface MarketSnapshot {
+  trade_date: string;
+  close_price: number | null;
+  pct_chg: number | null;
+  total_mv: number | null;
+  pe_ttm: number | null;
+  pb: number | null;
+  data_source: string;
+  updated_at: string | null;
+}
+
+export interface GraphNodeData {
+  entity_id: number;
+  theme_entity_id: number;
+  entity_type: EntityType;
+  stock_code: string | null;
+  name: string;
+  industry: string | null;
+  layer_code: string;
+  sub_segment: string;
+  relation_tier: RelationTier;
+  credibility: Credibility;
+  moat_tags: string[];
+  primary_product: string | null;
+  products_count: number;
+  evidences_count: number;
+  jys_exaggerated_count: number;
+  pos_x: number | null;
+  pos_y: number | null;
+  market: MarketSnapshot | null;
+}
+
+export interface GraphEdgeData {
+  id: number;
+  source_entity_id: number;
+  target_entity_id: number;
+  relation_type: RelationType;
+  edge_label: string;
+  strength: 'CORE' | 'NORMAL';
+}
+
+export interface ThemeGraph {
+  theme: ThemeSummary;
+  layers: ThemeLayer[];
+  nodes: GraphNodeData[];
+  edges: GraphEdgeData[];
+}
+
+export interface SuppliedProduct {
+  id: number;
+  product_name: string;
+  target_customer: string;
+  market_share: string;
+  description: string;
+}
+
+export interface ResearchEvidence {
+  id: number;
+  source_type: string;
+  title: string;
+  url: string | null;
+  excerpt: string;
+  published_date: string | null;
+}
+
+export interface NeighborEntity {
+  entity_id: number;
+  name: string;
+  stock_code: string | null;
+  entity_type: EntityType;
+  relation_type: RelationType;
+  edge_label: string;
+  direction: 'UPSTREAM' | 'DOWNSTREAM';
+}
+
+export interface FinancialReport {
+  id: number;
+  report_period: string;
+  period_type: 'QUARTER' | 'ANNUAL';
+  revenue: number | null;
+  revenue_yoy: number | null;
+  net_profit: number | null;
+  net_profit_yoy: number | null;
+  gross_margin: number | null;
+  net_margin: number | null;
+  rd_ratio: number | null;
+  roe: number | null;
+  manual_override: boolean;
+  data_source: string;
+  updated_at: string | null;
+}
+
+export interface EntityDetail {
+  entity_id: number;
+  theme_entity_id: number;
+  entity_type: EntityType;
+  stock_code: string | null;
+  name: string;
+  industry: string | null;
+  layer_code: string;
+  layer_name: string;
+  sub_segment: string;
+  relation_tier: RelationTier;
+  credibility: Credibility;
+  moat_tags: string[];
+  tech_barrier_md: string;
+  revenue_exposure: string;
+  jys_logic: string | null;
+  jys_exaggerated_count: number;
+  updated_at: string | null;
+  market: MarketSnapshot | null;
+  products: SuppliedProduct[];
+  evidences: ResearchEvidence[];
+  neighbors: NeighborEntity[];
+  financials_quarterly: FinancialReport[];
+  financials_annual: FinancialReport[];
+}
+
+export interface SyncLog {
+  sync_type: string;
+  status: string;
+  total_count: number;
+  success_count: number;
+  failed_items: string[];
+  provider_used: string;
+  started_at: string | null;
+  finished_at: string | null;
+  message: string;
+}
+
+export interface SyncStatus {
+  market: SyncLog | null;
+  financials: SyncLog | null;
+}
