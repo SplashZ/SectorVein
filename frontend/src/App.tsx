@@ -166,7 +166,7 @@ export function App() {
           <span>
             {syncStatus?.market?.finished_at
               ? `行情同步于 ${syncStatus.market.finished_at.slice(0, 16)}`
-              : 'M1.5 宽屏地位分层图谱 · 支持拼音首字母搜索'}
+              : 'M1.6 地图语义缩放 · 滚轮/点赛道切宏观与细节'}
           </span>
         </div>
 

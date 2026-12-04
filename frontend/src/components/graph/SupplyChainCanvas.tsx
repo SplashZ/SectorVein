@@ -7,13 +7,15 @@ import {
   MiniMap,
   ReactFlow,
   useReactFlow,
+  useStore,
   type Edge,
   type Node,
 } from '@xyflow/react';
-import { Map as MapIcon } from 'lucide-react';
+import { Compass, Map as MapIcon } from 'lucide-react';
 import type { GraphEdgeData, GraphNodeData, ThemeLayer } from '../../types/graph';
 import { computeWidescreenBandLayout } from '../../utils/graphLayout';
 import type { HighlightResult } from '../../utils/graphTraversal';
+import { ZOOM_LOD_PRESETS, getZoomLod, type ZoomLod } from '../../utils/zoomLod';
 import { BandBackdropNode, SegmentBackdropNode } from './BackdropNodes';
 import { CoreAnchorNode, RelayEntityNode, StockEntityNode } from './EntityNodes';
 import { SupplyChainEdge, type SupplyChainEdgeData } from './SupplyChainEdge';
@@ -31,6 +33,54 @@ const EDGE_TYPES = {
 };
 
 const DRAWER_WIDTH = 440;
+const LOD_ORDER: ZoomLod[] = ['macro', 'standard', 'detail'];
+
+function MapLodControlBar({
+  onSelectLod,
+}: {
+  onSelectLod: (lod: ZoomLod) => void;
+}) {
+  const zoom = useStore((s) => s.transform[2]);
+  const activeLod = getZoomLod(zoom);
+  const pct = Math.round(zoom * 100);
+
+  return (
+    <div
+      data-testid="zoom-lod-bar"
+      data-active-lod={activeLod}
+      className="flex items-center gap-1 rounded-lg border border-slate-200/95 bg-white/95 p-0.5 shadow-sm backdrop-blur-sm"
+    >
+      <span className="inline-flex items-center gap-1 pl-2 pr-1 text-[10px] font-medium text-slate-400">
+        <Compass className="h-3 w-3 text-blue-500" />
+        视角
+      </span>
+      {LOD_ORDER.map((lod) => {
+        const preset = ZOOM_LOD_PRESETS[lod];
+        const active = activeLod === lod;
+        return (
+          <button
+            key={lod}
+            type="button"
+            title={preset.hint}
+            data-lod-btn={lod}
+            onClick={() => onSelectLod(lod)}
+            className={[
+              'rounded-md px-2 py-1 text-[11px] font-medium transition',
+              active
+                ? 'bg-[#0F172A] text-white shadow-xs'
+                : 'text-ink-secondary hover:bg-slate-100 hover:text-ink-primary',
+            ].join(' ')}
+          >
+            {preset.label}
+          </button>
+        );
+      })}
+      <span className="tabular-nums border-l border-slate-200/80 pl-2 pr-2 text-[10px] font-semibold text-ink-muted">
+        {pct}%
+      </span>
+    </div>
+  );
+}
 
 interface SupplyChainCanvasProps {
   layers: ThemeLayer[];
@@ -55,7 +105,7 @@ export function SupplyChainCanvas({
   onToggleSegment,
   onSelectEntity,
 }: SupplyChainCanvasProps) {
-  const { fitView, setViewport } = useReactFlow();
+  const { fitView, setViewport, getViewport } = useReactFlow();
   const containerRef = useRef<HTMLDivElement>(null);
   const [showMiniMap, setShowMiniMap] = useState(false);
 
@@ -65,6 +115,112 @@ export function SupplyChainCanvas({
   );
 
   const hasSelection = selectedEntityId !== null;
+
+  // Click any segment header to fly smoothly into Detail LOD (1.22x) centered on that segment
+  const handleFocusSegment = useCallback(
+    (segmentKey: string) => {
+      const container = containerRef.current;
+      const seg = layout.segments.find((s) => s.segmentKey === segmentKey);
+      if (!container || !seg) return;
+
+      const rect = container.getBoundingClientRect();
+      const viewW = Math.min(rect.width, window.innerWidth);
+      const viewH = Math.min(rect.height, window.innerHeight - 56);
+      const usableW = selectedEntityId !== null ? Math.max(viewW - DRAWER_WIDTH, 360) : viewW;
+
+      const targetZoom = ZOOM_LOD_PRESETS.detail.zoom;
+      const segCenterX = seg.x + seg.width / 2;
+      const segCenterY = seg.y + seg.height / 2;
+
+      setViewport(
+        {
+          x: usableW / 2 - segCenterX * targetZoom,
+          y: viewH / 2 - segCenterY * targetZoom,
+          zoom: targetZoom,
+        },
+        { duration: 420 },
+      );
+    },
+    [layout.segments, selectedEntityId, setViewport],
+  );
+
+  // One-click 3-tier map LOD switcher (全景 / 标准 / 细节)
+  const handleSelectLod = useCallback(
+    (targetLod: ZoomLod) => {
+      const container = containerRef.current;
+      if (!container) return;
+
+      const rect = container.getBoundingClientRect();
+      const viewW = Math.min(rect.width, window.innerWidth);
+      const viewH = Math.min(rect.height, window.innerHeight - 56);
+      const usableW = selectedEntityId !== null ? Math.max(viewW - DRAWER_WIDTH, 360) : viewW;
+
+      if (targetLod === 'standard' && selectedEntityId === null) {
+        fitView({ padding: 0.06, duration: 380, minZoom: 0.76, maxZoom: 0.96 });
+        return;
+      }
+
+      const targetZoom = ZOOM_LOD_PRESETS[targetLod].zoom;
+
+      // Compute graph bounds for macro centering, or current viewport center for detail zoom-in
+      if (targetLod === 'macro') {
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxX = -Infinity;
+        let maxY = -Infinity;
+        for (const b of layout.bands) {
+          minX = Math.min(minX, b.x);
+          minY = Math.min(minY, b.y);
+          maxX = Math.max(maxX, b.x + b.width);
+          maxY = Math.max(maxY, b.y + b.height);
+        }
+        if (Number.isFinite(minX)) {
+          const cx = (minX + maxX) / 2;
+          const cy = (minY + maxY) / 2;
+          setViewport(
+            {
+              x: usableW / 2 - cx * targetZoom,
+              y: viewH / 2 - cy * targetZoom,
+              zoom: targetZoom,
+            },
+            { duration: 400 },
+          );
+          return;
+        }
+      }
+
+      // Focus selected entity if any, otherwise zoom smoothly around current viewport center
+      if (selectedEntityId !== null) {
+        const pos = layout.positions.get(selectedEntityId);
+        if (pos) {
+          const cx = pos.x + pos.width / 2;
+          const cy = pos.y + pos.height / 2;
+          setViewport(
+            {
+              x: usableW / 2 - cx * targetZoom,
+              y: viewH / 2 - cy * targetZoom,
+              zoom: targetZoom,
+            },
+            { duration: 380 },
+          );
+          return;
+        }
+      }
+
+      const curr = getViewport();
+      const worldCenterX = (usableW / 2 - curr.x) / curr.zoom;
+      const worldCenterY = (viewH / 2 - curr.y) / curr.zoom;
+      setViewport(
+        {
+          x: usableW / 2 - worldCenterX * targetZoom,
+          y: viewH / 2 - worldCenterY * targetZoom,
+          zoom: targetZoom,
+        },
+        { duration: 380 },
+      );
+    },
+    [fitView, getViewport, layout.bands, layout.positions, selectedEntityId, setViewport],
+  );
 
   const rfNodes = useMemo<Node[]>(() => {
     const backdropBands: Node[] = layout.bands.map((band) => ({
@@ -100,6 +256,7 @@ export function SupplyChainCanvas({
         width: seg.width,
         height: seg.height,
         onToggleExpand: onToggleSegment,
+        onFocusSegment: handleFocusSegment,
       },
       draggable: false,
       selectable: false,
@@ -147,7 +304,7 @@ export function SupplyChainCanvas({
       });
 
     return [...backdropBands, ...backdropSegments, ...entityNodes];
-  }, [layout, nodes, selectedEntityId, highlight, hasSelection, onToggleSegment]);
+  }, [layout, nodes, selectedEntityId, highlight, hasSelection, onToggleSegment, handleFocusSegment]);
 
   const rfEdges = useMemo<Edge<SupplyChainEdgeData>[]>(() => {
     const visibleEdges = edges.filter(
@@ -183,7 +340,6 @@ export function SupplyChainCanvas({
 
       if (srcPos && tgtPos) {
         if (srcPos.layerCode === tgtPos.layerCode) {
-          // Same horizontal band: route horizontally left <-> right (or vertically if stacked in same segment)
           const sameColumn = Math.abs(srcPos.x - tgtPos.x) < 40;
           if (sameColumn) {
             sourceHandle = srcPos.y > tgtPos.y ? 'top-out' : 'bottom-out';
@@ -196,7 +352,6 @@ export function SupplyChainCanvas({
             targetHandle = 'right-in';
           }
         } else {
-          // Cross-band connection: clean top-to-bottom (or bottom-to-top) vertical Bezier flow
           if (srcPos.y <= tgtPos.y) {
             sourceHandle = 'bottom-out';
             targetHandle = 'top-in';
@@ -243,6 +398,7 @@ export function SupplyChainCanvas({
         data: {
           relationType: edge.relation_type,
           edgeLabel: edge.edge_label,
+          strength: edge.strength,
           isHighlighted,
           isDimmed,
           curveOffset,
@@ -251,11 +407,11 @@ export function SupplyChainCanvas({
     });
   }, [edges, layout, highlight, hasSelection]);
 
-  // Fit full 3-band widescreen poster on initial load or explicit reset (never overwrite active selection focus)
+  // Fit full 3-band widescreen poster on initial load or explicit reset
   useEffect(() => {
     if (selectedEntityId !== null) return;
     const timer = setTimeout(() => {
-      fitView({ padding: 0.06, duration: 340, maxZoom: 1.02 });
+      fitView({ padding: 0.06, duration: 340, maxZoom: 0.96 });
     }, 60);
     return () => clearTimeout(timer);
   }, [fitView, resetSignal, nodes.length, expandedSegments.size, selectedEntityId]);
@@ -337,9 +493,9 @@ export function SupplyChainCanvas({
         onNodeClick={handleNodeClick}
         onPaneClick={() => onSelectEntity(null)}
         minZoom={0.42}
-        maxZoom={1.6}
+        maxZoom={1.75}
         fitView
-        fitViewOptions={{ padding: 0.06, maxZoom: 1.02 }}
+        fitViewOptions={{ padding: 0.06, maxZoom: 0.96 }}
         proOptions={{ hideAttribution: true }}
         nodesDraggable={false}
         nodesConnectable={false}
@@ -350,7 +506,7 @@ export function SupplyChainCanvas({
         {showMiniMap && (
           <MiniMap
             position="bottom-left"
-            style={{ marginLeft: 52, marginBottom: 42, width: 168, height: 112 }}
+            style={{ marginLeft: 52, marginBottom: 46, width: 168, height: 112 }}
             pannable
             zoomable
             nodeColor={(node) => {
@@ -362,22 +518,27 @@ export function SupplyChainCanvas({
             maskColor="rgba(248, 250, 252, 0.72)"
           />
         )}
-      </ReactFlow>
 
-      <button
-        type="button"
-        onClick={() => setShowMiniMap((v) => !v)}
-        title={showMiniMap ? '隐藏小地图' : '显示小地图'}
-        className={[
-          'absolute bottom-[15px] left-[52px] z-20 inline-flex h-[30px] items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium shadow-sm backdrop-blur-sm transition',
-          showMiniMap
-            ? 'border-blue-300 bg-blue-50/95 text-blue-700'
-            : 'border-slate-200 bg-white/95 text-ink-secondary hover:border-slate-300 hover:text-ink-primary',
-        ].join(' ')}
-      >
-        <MapIcon className="h-3.5 w-3.5" />
-        小地图
-      </button>
+        {/* Bottom-left Map Controls: MiniMap toggle + 3-tier Semantic Zoom LOD bar */}
+        <div className="absolute bottom-[15px] left-[52px] z-20 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowMiniMap((v) => !v)}
+            title={showMiniMap ? '隐藏小地图' : '显示小地图'}
+            className={[
+              'inline-flex h-[32px] items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium shadow-sm backdrop-blur-sm transition',
+              showMiniMap
+                ? 'border-blue-300 bg-blue-50/95 text-blue-700'
+                : 'border-slate-200 bg-white/95 text-ink-secondary hover:border-slate-300 hover:text-ink-primary',
+            ].join(' ')}
+          >
+            <MapIcon className="h-3.5 w-3.5" />
+            小地图
+          </button>
+
+          <MapLodControlBar onSelectLod={handleSelectLod} />
+        </div>
+      </ReactFlow>
     </div>
   );
 }

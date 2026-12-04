@@ -84,3 +84,7 @@
   - 架构升级：16:9 **宽屏三层水平带**（上游多赛道横排 → 中游华为昇腾居中对称翼 → 下游横排）、单赛道 **Top 3 折叠收起**（`+N 家更多`，搜索自动展开）、后端新增 `status_tier`（核心龙头 / 骨干主力 / 弹性关联）与自动赛道排位（`segment_rank / segment_total / layer_total`）、抽屉新增 **“板块与赛道身位卡”**、工具栏新增 **`仅看核心`** 筛选与基于 `pinyin-pro` 的**拼音首字母逐字前缀搜索**（含多音字）。
   - 门禁全绿：`python scripts/test_validate_seed.py`（8/8）、`python scripts/validate_seed.py backend/data/seed_ascend.json`（PASS 0 错）、`pytest backend/tests/test_api_m1.py -v`（4/4）、`npm run test --prefix frontend`（8/8，含拼音首字母与 `仅看核心` 单测）、`npm run build --prefix frontend`（`tsc --noEmit && vite build` 0 错）。
   - 浏览器实景 QA：0 console error、0 4xx/5xx 失败、13/13 卡片 0 重叠；实测验证 `s` → `sz` 逐字拼音下拉、`神州数码` 双向穿透、`四川长虹` 水平中继穿透（含 `ResizeObserver` 防遮挡居中复验通过，距抽屉 56px 留白）及 `仅看核心`（13→5 龙头骨架）。
+- **2026-12-04 · M1.6 地图级三档语义缩放（LOD）与赛道飞入特写通过**：
+  - 交互升级：引入不跳变坐标的**三档语义缩放（`zoomLod.ts`：`全景 < 72%` 宏观大字地标与主干流向 / `标准 72%–108%` 标准卡 / `细节 ≥ 108%` 原地展开主供产品与连线品类标签）**、点击任意赛道标题平滑飞入 `122%` 细节特写，及左下角 `视角：全景 | 标准 | 细节` 地图缩放标尺。
+  - 门禁全绿：`npm run test --prefix frontend`（**12/12 PASSED**，含 `zoomLod.test.ts` 4 项阈值单测）、`npm run build --prefix frontend`（`tsc --noEmit && vite build` 0 错）。
+  - 浏览器实景 QA：0 console error、0 4xx/5xx 失败；实测 `全景 60%`（13/13 `macro` 大字无代码 + 0 重叠）、`标准 82%`（13/13）、点击 `昇腾整机OEM` 飞入 `细节 122%`（13/13 `detail` + 11/11 主供产品行 + 15/15 连线标签）。
