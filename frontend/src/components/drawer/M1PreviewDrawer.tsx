@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
+  Award,
   BookOpen,
   Building2,
+  Crown,
   GitBranch,
   Layers,
   Package,
@@ -11,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { fetchEntityDetail } from '../../api/client';
-import type { Credibility, GraphNodeData, RelationTier } from '../../types/graph';
+import type { Credibility, GraphNodeData, RelationTier, StatusTier } from '../../types/graph';
 
 interface M1PreviewDrawerProps {
   themeSlug: string;
@@ -27,6 +29,27 @@ const TIER_LABEL: Record<RelationTier, { text: string; className: string }> = {
   DIRECT: { text: '直接供应/伙伴', className: 'bg-blue-50 text-blue-700 border border-blue-200' },
   INDIRECT: { text: '二级间接供应', className: 'bg-sky-50 text-sky-700 border border-sky-200' },
   EQUITY: { text: '股权参股/关联', className: 'bg-amber-50 text-amber-700 border border-amber-200' },
+};
+
+const STATUS_LABEL: Record<StatusTier, { text: string; dots: string; desc: string; badgeClass: string }> = {
+  CORE_LEADER: {
+    text: '核心龙头',
+    dots: '●●●',
+    desc: '昇腾链主干高绑定标的',
+    badgeClass: 'border-amber-200/90 bg-amber-50/90 text-amber-800',
+  },
+  KEY_PLAYER: {
+    text: '骨干主力',
+    dots: '●●○',
+    desc: '关键环节核心参与者',
+    badgeClass: 'border-blue-200/90 bg-blue-50/80 text-blue-800',
+  },
+  ELASTIC: {
+    text: '弹性关联',
+    dots: '●○○',
+    desc: '间接传导 / 参股弹性标的',
+    badgeClass: 'border-slate-200 bg-slate-100/90 text-slate-700',
+  },
 };
 
 const CRED_LABEL: Record<Credibility, { text: string; className: string }> = {
@@ -133,7 +156,59 @@ export function M1PreviewDrawer({
           </div>
 
           {/* Scrollable body */}
-          <div className="editorial-scroll flex-1 space-y-5 overflow-y-auto px-5 py-4">
+          <div className="editorial-scroll flex-1 space-y-4 overflow-y-auto px-5 py-4">
+            {/* 1.5 Chain & Segment Status Standing Card */}
+            {data.entity_type === 'A_SHARE' && (
+              <section
+                data-testid="status-standing-card"
+                className="rounded-xl border border-blue-100/90 bg-gradient-to-r from-[#F8FAFF] to-white p-3.5 shadow-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-primary">
+                    {data.status_tier === 'CORE_LEADER' ? (
+                      <Crown className="h-3.5 w-3.5 text-amber-500" />
+                    ) : (
+                      <Award className="h-3.5 w-3.5 text-blue-600" />
+                    )}
+                    板块与赛道身位
+                  </div>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                      (STATUS_LABEL[data.status_tier] ?? STATUS_LABEL.KEY_PLAYER).badgeClass
+                    }`}
+                  >
+                    {(STATUS_LABEL[data.status_tier] ?? STATUS_LABEL.KEY_PLAYER).text}
+                    <span className="tracking-tighter">
+                      {(STATUS_LABEL[data.status_tier] ?? STATUS_LABEL.KEY_PLAYER).dots}
+                    </span>
+                  </span>
+                </div>
+
+                <div className="mt-2.5 grid grid-cols-3 gap-2">
+                  <div className="rounded-lg border border-slate-200/75 bg-white px-2.5 py-1.5">
+                    <div className="text-[10px] text-slate-400">赛道内顺位</div>
+                    <div className="tabular-nums mt-0.5 text-[13px] font-bold text-ink-primary">
+                      第 {data.segment_rank}
+                      <span className="text-[11px] font-normal text-slate-400"> / {data.segment_total} 位</span>
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-slate-200/75 bg-white px-2.5 py-1.5">
+                    <div className="text-[10px] text-slate-400">所属层级体量</div>
+                    <div className="tabular-nums mt-0.5 text-[13px] font-bold text-ink-primary">
+                      {data.layer_name.split('：')[0]}
+                      <span className="text-[11px] font-normal text-slate-400"> · {data.layer_total} 家</span>
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-slate-200/75 bg-white px-2.5 py-1.5">
+                    <div className="text-[10px] text-slate-400">链内定位</div>
+                    <div className="mt-0.5 truncate text-[12px] font-semibold text-blue-700">
+                      {(STATUS_LABEL[data.status_tier] ?? STATUS_LABEL.KEY_PLAYER).text}
+                    </div>
+                  </div>
+                </div>
+              </section>
+            )}
+
             {/* 2. Penetration Path & Neighbors */}
             <section className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5">
               <div className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold text-ink-primary">
@@ -269,7 +344,7 @@ export function M1PreviewDrawer({
                 </span>
               </div>
               <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
-                M1 聚焦图谱视觉与路径穿透验收，不填充虚拟财务数字；M2 将接入多源自动降级同步并渲染 ECharts 研报风柱状图。
+                M1 聚焦宽屏图谱布局、地位分化与路径穿透验收，不填充虚拟财务数字；M2 将接入多源自动降级同步并渲染 ECharts 研报风柱状图。
               </p>
             </section>
 

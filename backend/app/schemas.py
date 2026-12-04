@@ -91,6 +91,10 @@ class GraphNodeOut(_Schema):
     layer_code: str
     sub_segment: str
     relation_tier: str
+    status_tier: str
+    segment_rank: int
+    segment_total: int
+    layer_total: int
     credibility: str
     moat_tags: list[str]
     primary_product: str | None = None
@@ -139,6 +143,10 @@ class EntityDetailOut(_Schema):
     layer_name: str
     sub_segment: str
     relation_tier: str
+    status_tier: str
+    segment_rank: int
+    segment_total: int
+    layer_total: int
     credibility: str
     moat_tags: list[str]
     tech_barrier_md: str

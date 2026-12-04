@@ -25,6 +25,7 @@ from typing import Any
 
 VALID_ENTITY_TYPES = {"CORE_ANCHOR", "A_SHARE", "UNLISTED"}
 VALID_RELATION_TIERS = {"CORE", "DIRECT", "INDIRECT", "EQUITY"}
+VALID_STATUS_TIERS = {"CORE_LEADER", "KEY_PLAYER", "ELASTIC"}
 VALID_CREDIBILITY = {"CONFIRMED", "HIGH", "UNVERIFIED"}
 VALID_RELATION_TYPES = {"DIRECT_SUPPLY", "INDIRECT_SUPPLY", "EQUITY", "ECOSYSTEM"}
 VALID_STRENGTHS = {"CORE", "NORMAL"}
@@ -190,6 +191,10 @@ def validate_seed_data(data: Any) -> ValidationResult:
             a_share_count += 1
             if relation_tier == "CORE":
                 errors.append(f"[SCHEMA] A 股节点 {label}.relation_tier 不应为 CORE")
+
+            status_tier = ent.get("status_tier")
+            if status_tier not in VALID_STATUS_TIERS:
+                errors.append(f"[SCHEMA] A 股节点 {label}.status_tier 必须为 {sorted(VALID_STATUS_TIERS)}: {status_tier!r}")
 
             stock_code = ent.get("stock_code")
             if not isinstance(stock_code, str) or not STOCK_CODE_RE.match(stock_code):

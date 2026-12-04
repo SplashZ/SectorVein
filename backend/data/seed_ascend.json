@@ -40,7 +40,8 @@
         "超节点高速互联架构"
       ],
       "tech_barrier_md": "自主研发 Ascend 系列 AI 处理器、灵衢高速互联总线、CANN 异构计算架构及 MindSpore 框架，构成国产算力从芯片到集群的完整底座。",
-      "revenue_exposure": "核心产业链锚点（非上市主体）"
+      "revenue_exposure": "核心产业链锚点（非上市主体）",
+      "status_tier": "CORE_LEADER"
     },
     {
       "key": "huakun-relay",
@@ -57,7 +58,8 @@
         "西南智算生态核心整机厂"
       ],
       "tech_barrier_md": "华为鲲鹏与昇腾双引擎领先级硬件伙伴，在运营商、金融及政企国产智算服务器出货规模居第一梯队。",
-      "revenue_exposure": "非上市核心整机伙伴（用于承接股权及二级供应穿透）"
+      "revenue_exposure": "非上市核心整机伙伴（用于承接股权及二级供应穿透）",
+      "status_tier": "CORE_LEADER"
     },
     {
       "key": "688629",
@@ -100,7 +102,8 @@
           "excerpt": "同时入选连接器与股权相关核心环节，布局高速铜连接与光连接器。",
           "published_date": "2026-12-03"
         }
-      ]
+      ],
+      "status_tier": "CORE_LEADER"
     },
     {
       "key": "002916",
@@ -143,7 +146,8 @@
           "excerpt": "入选华为昇腾超节点 PCB 核心供应商清单。",
           "published_date": "2026-12-03"
         }
-      ]
+      ],
+      "status_tier": "CORE_LEADER"
     },
     {
       "key": "002843",
@@ -179,7 +183,8 @@
           "excerpt": "旗下雅达电子曾获华为 TQC/CEG 颁发的年度精益改善奖，为华为电源品类重要供应商。",
           "published_date": "2026-12-03"
         }
-      ]
+      ],
+      "status_tier": "KEY_PLAYER"
     },
     {
       "key": "002272",
@@ -215,7 +220,8 @@
           "excerpt": "与华为生态企业开展战略合作，布局数据中心与 AI 算力液冷温控产品储备。",
           "published_date": "2026-12-03"
         }
-      ]
+      ],
+      "status_tier": "ELASTIC"
     },
     {
       "key": "002281",
@@ -258,7 +264,8 @@
           "excerpt": "入选华为昇腾超节点光通信核心标的清单。",
           "published_date": "2026-12-03"
         }
-      ]
+      ],
+      "status_tier": "KEY_PLAYER"
     },
     {
       "key": "000034",
@@ -301,7 +308,8 @@
           "excerpt": "入选昇腾部件伙伴核心标的。",
           "published_date": "2026-12-03"
         }
-      ]
+      ],
+      "status_tier": "CORE_LEADER"
     },
     {
       "key": "600498",
@@ -337,7 +345,8 @@
           "excerpt": "长江计算为华为鲲鹏与昇腾优选级整机合作伙伴，持续中标运营商服务器采购。",
           "published_date": "2026-09-10"
         }
-      ]
+      ],
+      "status_tier": "KEY_PLAYER"
     },
     {
       "key": "002261",
@@ -373,7 +382,8 @@
           "excerpt": "湘江鲲鹏为华为昇腾部件伙伴，兆瀚品牌 AI 服务器已在多省智算中心规模部署。",
           "published_date": "2026-09-12"
         }
-      ]
+      ],
+      "status_tier": "KEY_PLAYER"
     },
     {
       "key": "600839",
@@ -416,7 +426,8 @@
           "excerpt": "通过参股与大额关联交易穿透绑定领先级昇腾整机伙伴华鲲振宇。",
           "published_date": "2026-12-03"
         }
-      ]
+      ],
+      "status_tier": "ELASTIC"
     },
     {
       "key": "002230",
@@ -452,7 +463,8 @@
           "excerpt": "科大讯飞位列华为昇腾应用软件伙伴（领先级），联合发布基于昇腾底座的星火大模型及一体机。",
           "published_date": "2026-10-24"
         }
-      ]
+      ],
+      "status_tier": "CORE_LEADER"
     },
     {
       "key": "002335",
@@ -488,7 +500,8 @@
           "excerpt": "公司与华为在数据中心基础设施及电源设备领域展开长期深度合作。",
           "published_date": "2026-12-03"
         }
-      ]
+      ],
+      "status_tier": "KEY_PLAYER"
     }
   ],
   "relations": [

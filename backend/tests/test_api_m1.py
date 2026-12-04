@@ -101,6 +101,10 @@ def test_entity_detail_and_not_found(client: TestClient):
     detail = detail_res.json()
     assert detail["name"] == "华丰科技"
     assert detail["credibility"] == "CONFIRMED"
+    assert detail["status_tier"] == "CORE_LEADER"
+    assert detail["segment_rank"] == 1
+    assert detail["segment_total"] >= 1
+    assert detail["layer_total"] >= 1
     assert len(detail["products"]) >= 1
     assert len(detail["evidences"]) >= 1
     assert len(detail["neighbors"]) >= 1

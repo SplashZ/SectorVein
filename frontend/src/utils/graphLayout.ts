@@ -1,27 +1,40 @@
-import type { GraphNodeData, ThemeLayer } from '../types/graph';
+import type { GraphNodeData, StatusTier, ThemeLayer } from '../types/graph';
 
-export const CARD_DIMENSIONS = {
-  A_SHARE: { width: 224, height: 92 },
-  CORE_ANCHOR: { width: 240, height: 108 },
-  UNLISTED: { width: 204, height: 68 },
-} as const;
+export const MAX_VISIBLE_PER_SEGMENT = 3;
+
+export const CARD_WIDTH = 214;
+export const CORE_ANCHOR_SIZE = { width: 236, height: 108 } as const;
+export const RELAY_SIZE = { width: 214, height: 70 } as const;
+
+export function getCardDimensions(node: GraphNodeData): { width: number; height: number } {
+  if (node.entity_type === 'CORE_ANCHOR') return CORE_ANCHOR_SIZE;
+  if (node.entity_type === 'UNLISTED') return RELAY_SIZE;
+  if (node.status_tier === 'CORE_LEADER') return { width: CARD_WIDTH, height: 96 };
+  if (node.status_tier === 'ELASTIC') return { width: CARD_WIDTH, height: 78 };
+  return { width: CARD_WIDTH, height: 88 };
+}
 
 export interface SegmentBox {
   id: string;
+  segmentKey: string;
   layerCode: string;
   title: string;
-  count: number;
+  totalCount: number;
+  visibleCount: number;
+  hiddenCount: number;
+  isExpanded: boolean;
   x: number;
   y: number;
   width: number;
   height: number;
 }
 
-export interface LaneBox {
+export interface BandBox {
   id: string;
   layerCode: string;
   title: string;
   count: number;
+  coreCount: number;
   x: number;
   y: number;
   width: number;
@@ -30,30 +43,53 @@ export interface LaneBox {
 
 export interface PositionedEntity {
   entityId: number;
+  layerCode: string;
   x: number;
   y: number;
   width: number;
   height: number;
 }
 
-export interface LayoutResult {
-  lanes: LaneBox[];
+export interface WidescreenLayoutResult {
+  bands: BandBox[];
   segments: SegmentBox[];
   positions: Map<number, PositionedEntity>;
+  visibleEntityIds: Set<number>;
 }
 
-const LANE_HEADER_H = 50;
-const LANE_PAD_X = 20;
-const LANE_PAD_BOTTOM = 22;
-const LANE_GAP_X = 112;
+const STATUS_RANK: Record<StatusTier, number> = {
+  CORE_LEADER: 0,
+  KEY_PLAYER: 1,
+  ELASTIC: 2,
+};
+
+const BAND_HEADER_H = 44;
+const BAND_PAD_X = 24;
+const BAND_PAD_BOTTOM = 20;
+const BAND_GAP_Y = 84;
 
 const SEG_HEADER_H = 30;
-const SEG_PAD_X = 14;
-const SEG_PAD_BOTTOM = 14;
-const SEG_GAP_Y = 18;
-const CARD_GAP_X = 18;
-const CARD_GAP_Y = 14;
-const MID_COL_GAP_X = 86;
+const SEG_PAD_X = 12;
+const SEG_PAD_BOTTOM = 12;
+const SEG_FOOTER_TOGGLE_H = 32;
+const SEG_GAP_X = 20;
+const MID_RIGHT_GAP_X = 120;
+const CARD_GAP_Y = 12;
+const MID_ANCHOR_GAP_X = 104;
+
+export function makeSegmentKey(layerCode: string, subSegment: string): string {
+  return `${layerCode}::${subSegment}`;
+}
+
+function sortByStatus(items: GraphNodeData[]): GraphNodeData[] {
+  return [...items].sort((a, b) => {
+    const wa = STATUS_RANK[a.status_tier] ?? 9;
+    const wb = STATUS_RANK[b.status_tier] ?? 9;
+    if (wa !== wb) return wa - wb;
+    if (a.segment_rank !== b.segment_rank) return a.segment_rank - b.segment_rank;
+    return a.entity_id - b.entity_id;
+  });
+}
 
 function groupBySegment(nodes: GraphNodeData[]): Array<{ segment: string; items: GraphNodeData[] }> {
   const map = new Map<string, GraphNodeData[]>();
@@ -62,96 +98,87 @@ function groupBySegment(nodes: GraphNodeData[]): Array<{ segment: string; items:
     list.push(node);
     map.set(node.sub_segment, list);
   }
-  const groups = Array.from(map.entries()).map(([segment, items]) => ({ segment, items }));
-  // Keep A_SHARE OEM groups on top, UNLISTED relays immediately above EQUITY groups so
-  // relay-to-equity connections flow cleanly vertically without crossing OEM cards.
-  const rank = (items: GraphNodeData[]): number => {
-    if (items.some((n) => n.entity_type === 'UNLISTED')) return 1;
-    if (items.every((n) => n.relation_tier === 'EQUITY')) return 2;
-    return 0;
-  };
-  return groups.sort((a, b) => rank(a.items) - rank(b.items));
+  return Array.from(map.entries()).map(([segment, items]) => ({
+    segment,
+    items: sortByStatus(items),
+  }));
 }
 
-function layoutSegmentColumn(
-  layerCode: string,
-  groups: Array<{ segment: string; items: GraphNodeData[] }>,
-  startX: number,
-  startY: number,
-  maxPerCol = 4,
-): {
-  segments: SegmentBox[];
+interface BuiltSegmentColumn {
+  box: SegmentBox;
   positions: PositionedEntity[];
-  width: number;
-  height: number;
-} {
-  const segments: SegmentBox[] = [];
+  visibleIds: number[];
+}
+
+function buildSegmentColumn(
+  layerCode: string,
+  segment: string,
+  items: GraphNodeData[],
+  expandedSegments: Set<string>,
+): BuiltSegmentColumn {
+  const segmentKey = makeSegmentKey(layerCode, segment);
+  const isExpanded = expandedSegments.has(segmentKey);
+  const canCollapse = items.length > MAX_VISIBLE_PER_SEGMENT;
+  const visibleItems = canCollapse && !isExpanded ? items.slice(0, MAX_VISIBLE_PER_SEGMENT) : items;
+  const hiddenCount = items.length - visibleItems.length;
+
+  const colW = CARD_WIDTH + SEG_PAD_X * 2;
   const positions: PositionedEntity[] = [];
 
-  // First pass: measure max column width so all segment cards align cleanly
-  let maxSegWidth = 252;
-  const measured = groups.map((g) => {
-    const cols = g.items.length > maxPerCol ? 2 : 1;
-    const rows = Math.ceil(g.items.length / cols);
-    const maxCardW = Math.max(...g.items.map((item) => CARD_DIMENSIONS[item.entity_type].width));
-    const maxCardH = Math.max(...g.items.map((item) => CARD_DIMENSIONS[item.entity_type].height));
-    const segW = SEG_PAD_X * 2 + cols * maxCardW + (cols - 1) * CARD_GAP_X;
-    const segH = SEG_HEADER_H + rows * maxCardH + (rows - 1) * CARD_GAP_Y + SEG_PAD_BOTTOM;
-    if (segW > maxSegWidth) maxSegWidth = segW;
-    return { ...g, cols, rows, maxCardW, maxCardH, segH };
+  let cursorY = SEG_HEADER_H;
+  visibleItems.forEach((item, idx) => {
+    const dims = getCardDimensions(item);
+    positions.push({
+      entityId: item.entity_id,
+      layerCode,
+      x: SEG_PAD_X + Math.round((CARD_WIDTH - dims.width) / 2),
+      y: cursorY,
+      width: dims.width,
+      height: dims.height,
+    });
+    cursorY += dims.height + (idx < visibleItems.length - 1 ? CARD_GAP_Y : 0);
   });
 
-  let cursorY = startY;
-  for (const m of measured) {
-    segments.push({
-      id: `seg-${layerCode}-${m.segment}`,
+  const footerExtra = canCollapse ? SEG_FOOTER_TOGGLE_H : 0;
+  const segH = cursorY + SEG_PAD_BOTTOM + footerExtra;
+
+  return {
+    box: {
+      id: `seg-${layerCode}-${segment}`,
+      segmentKey,
       layerCode,
-      title: m.segment,
-      count: m.items.length,
-      x: startX,
-      y: cursorY,
-      width: maxSegWidth,
-      height: m.segH,
-    });
-
-    m.items.forEach((item, idx) => {
-      const col = idx % m.cols;
-      const row = Math.floor(idx / m.cols);
-      const dims = CARD_DIMENSIONS[item.entity_type];
-      const cellX = startX + SEG_PAD_X + col * (m.maxCardW + CARD_GAP_X);
-      const cellY = cursorY + SEG_HEADER_H + row * (m.maxCardH + CARD_GAP_Y);
-      // Center narrower relay cards horizontally within the segment column
-      const offsetX = Math.round((maxSegWidth - SEG_PAD_X * 2 - (m.cols * m.maxCardW + (m.cols - 1) * CARD_GAP_X)) / 2) +
-        Math.round((m.maxCardW - dims.width) / 2);
-
-      positions.push({
-        entityId: item.entity_id,
-        x: cellX + Math.max(0, offsetX),
-        y: cellY,
-        width: dims.width,
-        height: dims.height,
-      });
-    });
-
-    cursorY += m.segH + SEG_GAP_Y;
-  }
-
-  const totalHeight = measured.length > 0 ? cursorY - startY - SEG_GAP_Y : 0;
-  return { segments, positions, width: maxSegWidth, height: totalHeight };
+      title: segment,
+      totalCount: items.length,
+      visibleCount: visibleItems.length,
+      hiddenCount,
+      isExpanded,
+      x: 0,
+      y: 0,
+      width: colW,
+      height: segH,
+    },
+    positions,
+    visibleIds: visibleItems.map((i) => i.entity_id),
+  };
 }
 
 /**
- * Deterministic grouped swimlane layout engine.
- * Guarantees 0 node bounding-box overlaps and left-to-right editorial hierarchy:
- * Upstream -> [Midstream Core Anchor | Midstream OEMs & Relays] -> Downstream.
+ * 16:9 Widescreen 3-Band Horizontal Layout Engine:
+ * - Band 1 (Top): Upstream sub-segments aligned side-by-side horizontally.
+ * - Band 2 (Middle): Core Anchor centered, flanked left by OEMs and right by Relays + Equity.
+ * - Band 3 (Bottom): Downstream sub-segments aligned side-by-side horizontally.
+ *
+ * Guarantees 0 card overlaps, horizontal alignment across all 3 shelves, and Top-3 collapse per segment.
  */
-export function computeGroupedSwimlaneLayout(
+export function computeWidescreenBandLayout(
   layers: ThemeLayer[],
   nodes: GraphNodeData[],
-): LayoutResult {
-  const lanes: LaneBox[] = [];
+  expandedSegments: Set<string> = new Set(),
+): WidescreenLayoutResult {
+  const bands: BandBox[] = [];
   const segments: SegmentBox[] = [];
   const positions = new Map<number, PositionedEntity>();
+  const visibleEntityIds = new Set<number>();
 
   const sortedLayers = [...layers].sort((a, b) => a.sort_order - b.sort_order);
   const nodesByLayer = new Map<string, GraphNodeData[]>();
@@ -161,111 +188,184 @@ export function computeGroupedSwimlaneLayout(
     nodesByLayer.set(node.layer_code, list);
   }
 
-  // First compute internal layout of each lane relative to (0, 0)
-  const laneDrafts: Array<{
+  interface BandDraft {
     layer: ThemeLayer;
-    count: number;
-    width: number;
+    totalCount: number;
+    coreCount: number;
+    contentWidth: number;
     contentHeight: number;
     relSegments: SegmentBox[];
     relPositions: PositionedEntity[];
-  }> = [];
+  }
+
+  const drafts: BandDraft[] = [];
 
   for (const layer of sortedLayers) {
     const laneNodes = nodesByLayer.get(layer.code) ?? [];
     const anchorNodes = laneNodes.filter((n) => n.entity_type === 'CORE_ANCHOR');
     const otherNodes = laneNodes.filter((n) => n.entity_type !== 'CORE_ANCHOR');
+    const coreCount = otherNodes.filter(
+      (n) => n.entity_type === 'A_SHARE' && n.status_tier === 'CORE_LEADER',
+    ).length;
 
-    // Midstream split: Core Anchor on left sub-column, OEMs & relays on right sub-column
-    if (anchorNodes.length > 0 && otherNodes.length > 0) {
-      const rightGroups = groupBySegment(otherNodes);
-      const rightCol = layoutSegmentColumn(layer.code, rightGroups, 0, 0);
+    // Middle band with Core Anchor: symmetric wings around Huawei Ascend centerpiece
+    if (anchorNodes.length > 0) {
       const anchor = anchorNodes[0];
-      const anchorDims = CARD_DIMENSIONS.CORE_ANCHOR;
-      const contentH = Math.max(rightCol.height, anchorDims.height);
-      const anchorY = Math.round((contentH - anchorDims.height) / 2);
+      visibleEntityIds.add(anchor.entity_id);
+      const groups = groupBySegment(otherNodes);
 
-      const shiftedRightSegments = rightCol.segments.map((s) => ({
-        ...s,
-        x: s.x + anchorDims.width + MID_COL_GAP_X,
-      }));
-      const shiftedRightPositions = rightCol.positions.map((p) => ({
-        ...p,
-        x: p.x + anchorDims.width + MID_COL_GAP_X,
-      }));
+      // Left wing: Direct OEM/hardware partners; Right wing: Unlisted relays & Equity/indirect groups
+      const leftGroups = groups.filter(
+        (g) => !g.items.some((n) => n.entity_type === 'UNLISTED' || n.relation_tier === 'EQUITY'),
+      );
+      const rightGroups = groups
+        .filter((g) => g.items.some((n) => n.entity_type === 'UNLISTED' || n.relation_tier === 'EQUITY'))
+        .sort((a, b) => {
+          const aRelay = a.items.some((n) => n.entity_type === 'UNLISTED') ? 0 : 1;
+          const bRelay = b.items.some((n) => n.entity_type === 'UNLISTED') ? 0 : 1;
+          return aRelay - bRelay;
+        });
 
-      laneDrafts.push({
+      const leftCols = leftGroups.map((g) => buildSegmentColumn(layer.code, g.segment, g.items, expandedSegments));
+      const rightCols = rightGroups.map((g) => buildSegmentColumn(layer.code, g.segment, g.items, expandedSegments));
+
+      const allCols = [...leftCols, ...rightCols];
+      const maxColH = Math.max(CORE_ANCHOR_SIZE.height, ...allCols.map((c) => c.box.height));
+
+      const relSegments: SegmentBox[] = [];
+      const relPositions: PositionedEntity[] = [];
+      let cursorX = 0;
+
+      // Place left wing columns
+      for (const col of leftCols) {
+        const yOffset = Math.round((maxColH - col.box.height) / 2);
+        relSegments.push({ ...col.box, x: cursorX, y: yOffset });
+        for (const p of col.positions) {
+          relPositions.push({ ...p, x: cursorX + p.x, y: yOffset + p.y });
+        }
+        col.visibleIds.forEach((id) => visibleEntityIds.add(id));
+        cursorX += col.box.width + SEG_GAP_X;
+      }
+      if (leftCols.length > 0) {
+        cursorX = cursorX - SEG_GAP_X + MID_ANCHOR_GAP_X;
+      }
+
+      // Place Core Anchor centered vertically
+      const anchorY = Math.round((maxColH - CORE_ANCHOR_SIZE.height) / 2);
+      relPositions.push({
+        entityId: anchor.entity_id,
+        layerCode: layer.code,
+        x: cursorX,
+        y: anchorY,
+        width: CORE_ANCHOR_SIZE.width,
+        height: CORE_ANCHOR_SIZE.height,
+      });
+      cursorX += CORE_ANCHOR_SIZE.width;
+
+      // Place right wing columns (Relay immediately next to Anchor, then Equity next to Relay!)
+      if (rightCols.length > 0) {
+        cursorX += MID_ANCHOR_GAP_X;
+        rightCols.forEach((col, idx) => {
+          const yOffset = Math.round((maxColH - col.box.height) / 2);
+          relSegments.push({ ...col.box, x: cursorX, y: yOffset });
+          for (const p of col.positions) {
+            relPositions.push({ ...p, x: cursorX + p.x, y: yOffset + p.y });
+          }
+          col.visibleIds.forEach((id) => visibleEntityIds.add(id));
+          cursorX += col.box.width + (idx < rightCols.length - 1 ? MID_RIGHT_GAP_X : 0);
+        });
+      }
+
+      drafts.push({
         layer,
-        count: laneNodes.length,
-        width: LANE_PAD_X * 2 + anchorDims.width + MID_COL_GAP_X + rightCol.width,
-        contentHeight: contentH,
-        relSegments: shiftedRightSegments,
-        relPositions: [
-          {
-            entityId: anchor.entity_id,
-            x: 0,
-            y: anchorY,
-            width: anchorDims.width,
-            height: anchorDims.height,
-          },
-          ...shiftedRightPositions,
-        ],
+        totalCount: laneNodes.length,
+        coreCount,
+        contentWidth: cursorX,
+        contentHeight: maxColH,
+        relSegments,
+        relPositions,
       });
     } else {
-      const groups = groupBySegment(laneNodes);
-      const col = layoutSegmentColumn(layer.code, groups, 0, 0);
-      laneDrafts.push({
+      // Upstream or Downstream horizontal row of sub-segment columns
+      const groups = groupBySegment(otherNodes);
+      // Put segments containing CORE_LEADER near the center/front; for upstream keep liquid cooling/indirect on right wing to align above Huakun relay!
+      const orderedGroups = [...groups].sort((a, b) => {
+        const aIndirect = a.items.every((n) => n.relation_tier === 'INDIRECT') ? 1 : 0;
+        const bIndirect = b.items.every((n) => n.relation_tier === 'INDIRECT') ? 1 : 0;
+        if (aIndirect !== bIndirect) return aIndirect - bIndirect;
+        const aLead = a.items.some((n) => n.status_tier === 'CORE_LEADER') ? 0 : 1;
+        const bLead = b.items.some((n) => n.status_tier === 'CORE_LEADER') ? 0 : 1;
+        return aLead - bLead;
+      });
+
+      const cols = orderedGroups.map((g) => buildSegmentColumn(layer.code, g.segment, g.items, expandedSegments));
+      const maxColH = Math.max(110, ...cols.map((c) => c.box.height));
+
+      const relSegments: SegmentBox[] = [];
+      const relPositions: PositionedEntity[] = [];
+      let cursorX = 0;
+
+      cols.forEach((col, idx) => {
+        relSegments.push({ ...col.box, x: cursorX, y: 0, height: maxColH });
+        for (const p of col.positions) {
+          relPositions.push({ ...p, x: cursorX + p.x, y: p.y });
+        }
+        col.visibleIds.forEach((id) => visibleEntityIds.add(id));
+        cursorX += col.box.width + (idx < cols.length - 1 ? SEG_GAP_X : 0);
+      });
+
+      drafts.push({
         layer,
-        count: laneNodes.length,
-        width: LANE_PAD_X * 2 + Math.max(col.width, 260),
-        contentHeight: Math.max(col.height, 140),
-        relSegments: col.segments,
-        relPositions: col.positions,
+        totalCount: laneNodes.length,
+        coreCount,
+        contentWidth: Math.max(cursorX, 260),
+        contentHeight: maxColH,
+        relSegments,
+        relPositions,
       });
     }
   }
 
-  const maxContentH = Math.max(...laneDrafts.map((d) => d.contentHeight), 260);
-  const unifiedLaneH = LANE_HEADER_H + maxContentH + LANE_PAD_BOTTOM;
+  const unifiedBandWidth = Math.max(...drafts.map((d) => d.contentWidth), 960) + BAND_PAD_X * 2;
+  const startX = 32;
+  let cursorY = 24;
 
-  let cursorX = 36;
-  const topY = 28;
+  for (const draft of drafts) {
+    const bandHeight = BAND_HEADER_H + draft.contentHeight + BAND_PAD_BOTTOM;
+    // Horizontally center content inside the unified band width
+    const innerOffsetX = startX + Math.round((unifiedBandWidth - draft.contentWidth) / 2);
+    const innerOffsetY = cursorY + BAND_HEADER_H;
 
-  for (const draft of laneDrafts) {
-    // Vertically center shorter lanes (like Downstream) for balanced poster aesthetics
-    const verticalOffset = Math.round((maxContentH - draft.contentHeight) / 2);
-    const baseX = cursorX + LANE_PAD_X;
-    const baseY = topY + LANE_HEADER_H + verticalOffset;
-
-    lanes.push({
-      id: `lane-${draft.layer.code}`,
+    bands.push({
+      id: `band-${draft.layer.code}`,
       layerCode: draft.layer.code,
       title: draft.layer.name,
-      count: draft.count,
-      x: cursorX,
-      y: topY,
-      width: draft.width,
-      height: unifiedLaneH,
+      count: draft.totalCount,
+      coreCount: draft.coreCount,
+      x: startX,
+      y: cursorY,
+      width: unifiedBandWidth,
+      height: bandHeight,
     });
 
     for (const seg of draft.relSegments) {
       segments.push({
         ...seg,
-        x: baseX + seg.x,
-        y: baseY + seg.y,
+        x: innerOffsetX + seg.x,
+        y: innerOffsetY + seg.y,
       });
     }
 
     for (const pos of draft.relPositions) {
       positions.set(pos.entityId, {
         ...pos,
-        x: baseX + pos.x,
-        y: baseY + pos.y,
+        x: innerOffsetX + pos.x,
+        y: innerOffsetY + pos.y,
       });
     }
 
-    cursorX += draft.width + LANE_GAP_X;
+    cursorY += bandHeight + BAND_GAP_Y;
   }
 
-  return { lanes, segments, positions };
+  return { bands, segments, positions, visibleEntityIds };
 }

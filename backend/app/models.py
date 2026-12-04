@@ -93,6 +93,7 @@ class ThemeEntity(Base):
     layer_id: Mapped[int] = mapped_column(Integer, ForeignKey("theme_layers.id", ondelete="RESTRICT"), nullable=False)
     sub_segment: Mapped[str] = mapped_column(String(80), nullable=False)
     relation_tier: Mapped[str] = mapped_column(String(20), nullable=False)  # CORE | DIRECT | INDIRECT | EQUITY
+    status_tier: Mapped[str] = mapped_column(String(20), default="KEY_PLAYER", nullable=False)  # CORE_LEADER | KEY_PLAYER | ELASTIC
     credibility: Mapped[str] = mapped_column(String(20), default="HIGH", nullable=False)  # CONFIRMED | HIGH | UNVERIFIED
     moat_tags_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
     tech_barrier_md: Mapped[str] = mapped_column(Text, default="", nullable=False)

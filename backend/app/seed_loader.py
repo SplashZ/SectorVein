@@ -93,6 +93,7 @@ def load_seed_data(db: Session, payload: dict[str, Any], skip_if_exists: bool = 
             layer_id=layer_by_code[ent_item["layer_code"]].id,
             sub_segment=ent_item["sub_segment"],
             relation_tier=ent_item["relation_tier"],
+            status_tier=ent_item.get("status_tier", "KEY_PLAYER"),
             credibility=ent_item.get("credibility", "HIGH"),
             moat_tags_json=json.dumps(ent_item.get("moat_tags", []), ensure_ascii=False),
             tech_barrier_md=ent_item.get("tech_barrier_md", ""),

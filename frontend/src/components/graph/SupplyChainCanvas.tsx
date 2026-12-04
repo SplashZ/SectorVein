@@ -12,14 +12,14 @@ import {
 } from '@xyflow/react';
 import { Map as MapIcon } from 'lucide-react';
 import type { GraphEdgeData, GraphNodeData, ThemeLayer } from '../../types/graph';
-import { computeGroupedSwimlaneLayout } from '../../utils/graphLayout';
+import { computeWidescreenBandLayout } from '../../utils/graphLayout';
 import type { HighlightResult } from '../../utils/graphTraversal';
-import { LaneBackdropNode, SegmentBackdropNode } from './BackdropNodes';
+import { BandBackdropNode, SegmentBackdropNode } from './BackdropNodes';
 import { CoreAnchorNode, RelayEntityNode, StockEntityNode } from './EntityNodes';
 import { SupplyChainEdge, type SupplyChainEdgeData } from './SupplyChainEdge';
 
 const NODE_TYPES = {
-  laneBackdrop: LaneBackdropNode,
+  bandBackdrop: BandBackdropNode,
   segmentBackdrop: SegmentBackdropNode,
   coreAnchor: CoreAnchorNode,
   stockEntity: StockEntityNode,
@@ -38,7 +38,9 @@ interface SupplyChainCanvasProps {
   edges: GraphEdgeData[];
   selectedEntityId: number | null;
   highlight: HighlightResult;
+  expandedSegments: Set<string>;
   resetSignal: number;
+  onToggleSegment: (segmentKey: string) => void;
   onSelectEntity: (entityId: number | null) => void;
 }
 
@@ -48,28 +50,34 @@ export function SupplyChainCanvas({
   edges,
   selectedEntityId,
   highlight,
+  expandedSegments,
   resetSignal,
+  onToggleSegment,
   onSelectEntity,
 }: SupplyChainCanvasProps) {
   const { fitView, setViewport } = useReactFlow();
   const containerRef = useRef<HTMLDivElement>(null);
   const [showMiniMap, setShowMiniMap] = useState(false);
 
-  const layout = useMemo(() => computeGroupedSwimlaneLayout(layers, nodes), [layers, nodes]);
+  const layout = useMemo(
+    () => computeWidescreenBandLayout(layers, nodes, expandedSegments),
+    [layers, nodes, expandedSegments],
+  );
 
   const hasSelection = selectedEntityId !== null;
 
   const rfNodes = useMemo<Node[]>(() => {
-    const backdropLanes: Node[] = layout.lanes.map((lane) => ({
-      id: lane.id,
-      type: 'laneBackdrop',
-      position: { x: lane.x, y: lane.y },
+    const backdropBands: Node[] = layout.bands.map((band) => ({
+      id: band.id,
+      type: 'bandBackdrop',
+      position: { x: band.x, y: band.y },
       data: {
-        layerCode: lane.layerCode,
-        title: lane.title,
-        count: lane.count,
-        width: lane.width,
-        height: lane.height,
+        layerCode: band.layerCode,
+        title: band.title,
+        count: band.count,
+        coreCount: band.coreCount,
+        width: band.width,
+        height: band.height,
       },
       draggable: false,
       selectable: false,
@@ -82,11 +90,16 @@ export function SupplyChainCanvas({
       type: 'segmentBackdrop',
       position: { x: seg.x, y: seg.y },
       data: {
+        segmentKey: seg.segmentKey,
         layerCode: seg.layerCode,
         title: seg.title,
-        count: seg.count,
+        totalCount: seg.totalCount,
+        visibleCount: seg.visibleCount,
+        hiddenCount: seg.hiddenCount,
+        isExpanded: seg.isExpanded,
         width: seg.width,
         height: seg.height,
+        onToggleExpand: onToggleSegment,
       },
       draggable: false,
       selectable: false,
@@ -94,50 +107,59 @@ export function SupplyChainCanvas({
       zIndex: -10,
     }));
 
-    const entityNodes: Node[] = nodes.map((entity) => {
-      const pos = layout.positions.get(entity.entity_id) ?? {
-        entityId: entity.entity_id,
-        x: 0,
-        y: 0,
-        width: 224,
-        height: 92,
-      };
-      const isSelected = selectedEntityId === entity.entity_id;
-      const isHighlighted = highlight.highlightedNodeIds.has(entity.entity_id);
-      const isDimmed = hasSelection && !isHighlighted;
+    const entityNodes: Node[] = nodes
+      .filter((entity) => layout.visibleEntityIds.has(entity.entity_id))
+      .map((entity) => {
+        const pos = layout.positions.get(entity.entity_id) ?? {
+          entityId: entity.entity_id,
+          layerCode: entity.layer_code,
+          x: 0,
+          y: 0,
+          width: 214,
+          height: 88,
+        };
+        const isSelected = selectedEntityId === entity.entity_id;
+        const isHighlighted = highlight.highlightedNodeIds.has(entity.entity_id);
+        const isDimmed = hasSelection && !isHighlighted;
 
-      const nodeType =
-        entity.entity_type === 'CORE_ANCHOR'
-          ? 'coreAnchor'
-          : entity.entity_type === 'UNLISTED'
-            ? 'relayEntity'
-            : 'stockEntity';
+        const nodeType =
+          entity.entity_type === 'CORE_ANCHOR'
+            ? 'coreAnchor'
+            : entity.entity_type === 'UNLISTED'
+              ? 'relayEntity'
+              : 'stockEntity';
 
-      return {
-        id: `entity-${entity.entity_id}`,
-        type: nodeType,
-        position: { x: pos.x, y: pos.y },
-        data: {
-          entity,
-          isSelected,
-          isHighlighted,
-          isDimmed,
-        },
-        draggable: false,
-        selectable: true,
-        connectable: false,
-        zIndex: isSelected ? 30 : isHighlighted ? 20 : 10,
-      };
-    });
+        return {
+          id: `entity-${entity.entity_id}`,
+          type: nodeType,
+          position: { x: pos.x, y: pos.y },
+          data: {
+            entity,
+            isSelected,
+            isHighlighted,
+            isDimmed,
+          },
+          draggable: false,
+          selectable: true,
+          connectable: false,
+          zIndex: isSelected ? 30 : isHighlighted ? 20 : 10,
+        };
+      });
 
-    return [...backdropLanes, ...backdropSegments, ...entityNodes];
-  }, [layout, nodes, selectedEntityId, highlight, hasSelection]);
+    return [...backdropBands, ...backdropSegments, ...entityNodes];
+  }, [layout, nodes, selectedEntityId, highlight, hasSelection, onToggleSegment]);
 
   const rfEdges = useMemo<Edge<SupplyChainEdgeData>[]>(() => {
+    const visibleEdges = edges.filter(
+      (edge) =>
+        layout.visibleEntityIds.has(edge.source_entity_id) &&
+        layout.visibleEntityIds.has(edge.target_entity_id),
+    );
+
     const pairIndices = new Map<number, { idx: number; total: number }>();
     const pairGroups = new Map<string, number[]>();
 
-    for (const edge of edges) {
+    for (const edge of visibleEdges) {
       const a = Math.min(edge.source_entity_id, edge.target_entity_id);
       const b = Math.max(edge.source_entity_id, edge.target_entity_id);
       const key = `${a}-${b}`;
@@ -152,26 +174,36 @@ export function SupplyChainCanvas({
       });
     }
 
-    return edges.map((edge) => {
+    return visibleEdges.map((edge) => {
       const srcPos = layout.positions.get(edge.source_entity_id);
       const tgtPos = layout.positions.get(edge.target_entity_id);
 
-      let sourceHandle = 'right-out';
-      let targetHandle = 'left-in';
+      let sourceHandle = 'bottom-out';
+      let targetHandle = 'top-in';
 
       if (srcPos && tgtPos) {
-        const sameColumn = Math.abs(srcPos.x - tgtPos.x) < 48;
-        if (sameColumn) {
-          if (srcPos.y > tgtPos.y) {
-            sourceHandle = 'top-out';
-            targetHandle = 'bottom-in';
+        if (srcPos.layerCode === tgtPos.layerCode) {
+          // Same horizontal band: route horizontally left <-> right (or vertically if stacked in same segment)
+          const sameColumn = Math.abs(srcPos.x - tgtPos.x) < 40;
+          if (sameColumn) {
+            sourceHandle = srcPos.y > tgtPos.y ? 'top-out' : 'bottom-out';
+            targetHandle = srcPos.y > tgtPos.y ? 'bottom-in' : 'top-in';
+          } else if (srcPos.x < tgtPos.x) {
+            sourceHandle = 'right-out';
+            targetHandle = 'left-in';
           } else {
+            sourceHandle = 'left-out';
+            targetHandle = 'right-in';
+          }
+        } else {
+          // Cross-band connection: clean top-to-bottom (or bottom-to-top) vertical Bezier flow
+          if (srcPos.y <= tgtPos.y) {
             sourceHandle = 'bottom-out';
             targetHandle = 'top-in';
+          } else {
+            sourceHandle = 'top-out';
+            targetHandle = 'bottom-in';
           }
-        } else if (srcPos.x > tgtPos.x) {
-          sourceHandle = 'left-out';
-          targetHandle = 'right-in';
         }
       }
 
@@ -181,7 +213,7 @@ export function SupplyChainCanvas({
       const groupMeta = pairIndices.get(edge.id);
       let curveOffset = 0;
       if (groupMeta && groupMeta.total > 1) {
-        curveOffset = (groupMeta.idx - (groupMeta.total - 1) / 2) * 28;
+        curveOffset = (groupMeta.idx - (groupMeta.total - 1) / 2) * 32;
       }
 
       const markerColor = isHighlighted
@@ -219,60 +251,69 @@ export function SupplyChainCanvas({
     });
   }, [edges, layout, highlight, hasSelection]);
 
-  // Fit full graph cleanly on initial load or explicit reset
+  // Fit full 3-band widescreen poster on initial load or explicit reset (never overwrite active selection focus)
   useEffect(() => {
+    if (selectedEntityId !== null) return;
     const timer = setTimeout(() => {
-      fitView({ padding: 0.08, duration: 340, maxZoom: 1.02 });
+      fitView({ padding: 0.06, duration: 340, maxZoom: 1.02 });
     }, 60);
     return () => clearTimeout(timer);
-  }, [fitView, resetSignal, nodes.length]);
+  }, [fitView, resetSignal, nodes.length, expandedSegments.size, selectedEntityId]);
 
-  // Cinematic path framing: fit the ENTIRE highlighted penetration path cleanly into
-  // the LEFT visible area (0 .. viewportWidth - DRAWER_WIDTH) so neither the selected
-  // card nor its connected anchor/relay is occluded by the 440px drawer.
+  // Frame entire highlighted penetration path cleanly in left viewport next to 440px drawer
   useEffect(() => {
     if (selectedEntityId === null) return;
     const container = containerRef.current;
     if (!container) return;
 
-    const targetIds =
-      highlight.highlightedNodeIds.size > 0
-        ? Array.from(highlight.highlightedNodeIds)
-        : [selectedEntityId];
+    const frameSelection = (duration: number) => {
+      const targetIds =
+        highlight.highlightedNodeIds.size > 0
+          ? Array.from(highlight.highlightedNodeIds)
+          : [selectedEntityId];
 
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
 
-    for (const id of targetIds) {
-      const pos = layout.positions.get(id);
-      if (!pos) continue;
-      minX = Math.min(minX, pos.x);
-      minY = Math.min(minY, pos.y);
-      maxX = Math.max(maxX, pos.x + pos.width);
-      maxY = Math.max(maxY, pos.y + pos.height);
-    }
+      for (const id of targetIds) {
+        const pos = layout.positions.get(id);
+        if (!pos) continue;
+        minX = Math.min(minX, pos.x);
+        minY = Math.min(minY, pos.y);
+        maxX = Math.max(maxX, pos.x + pos.width);
+        maxY = Math.max(maxY, pos.y + pos.height);
+      }
 
-    if (!Number.isFinite(minX)) return;
+      if (!Number.isFinite(minX)) return;
 
-    const rect = container.getBoundingClientRect();
-    const availW = Math.max(rect.width - DRAWER_WIDTH - 96, 360);
-    const availH = Math.max(rect.height - 96, 320);
-    const boxW = Math.max(maxX - minX, 240);
-    const boxH = Math.max(maxY - minY, 120);
+      const rect = container.getBoundingClientRect();
+      const viewW = Math.min(rect.width, window.innerWidth);
+      const viewH = Math.min(rect.height, window.innerHeight - 56);
+      const availW = Math.max(viewW - DRAWER_WIDTH - 112, 320);
+      const availH = Math.max(viewH - 96, 300);
+      const boxW = Math.max(maxX - minX, 240);
+      const boxH = Math.max(maxY - minY, 120);
 
-    const zoom = Math.min(Math.max(Math.min(availW / boxW, availH / boxH), 0.62), 1.02);
-    const boxCenterX = (minX + maxX) / 2;
-    const boxCenterY = (minY + maxY) / 2;
+      const zoom = Math.min(Math.max(Math.min(availW / boxW, availH / boxH), 0.52), 0.98);
+      const boxCenterX = (minX + maxX) / 2;
+      const boxCenterY = (minY + maxY) / 2;
 
-    const targetScreenCenterX = (rect.width - DRAWER_WIDTH) / 2;
-    const targetScreenCenterY = rect.height / 2;
+      const targetScreenCenterX = (viewW - DRAWER_WIDTH) / 2;
+      const targetScreenCenterY = viewH / 2;
 
-    const vpX = targetScreenCenterX - boxCenterX * zoom;
-    const vpY = targetScreenCenterY - boxCenterY * zoom;
+      const vpX = targetScreenCenterX - boxCenterX * zoom;
+      const vpY = targetScreenCenterY - boxCenterY * zoom;
 
-    setViewport({ x: vpX, y: vpY, zoom }, { duration: 360 });
+      setViewport({ x: vpX, y: vpY, zoom }, { duration });
+    };
+
+    frameSelection(360);
+
+    const observer = new ResizeObserver(() => frameSelection(0));
+    observer.observe(container);
+    return () => observer.disconnect();
   }, [selectedEntityId, highlight.highlightedNodeIds, layout, setViewport]);
 
   const handleNodeClick = useCallback(
@@ -295,10 +336,10 @@ export function SupplyChainCanvas({
         edgeTypes={EDGE_TYPES}
         onNodeClick={handleNodeClick}
         onPaneClick={() => onSelectEntity(null)}
-        minZoom={0.45}
+        minZoom={0.42}
         maxZoom={1.6}
         fitView
-        fitViewOptions={{ padding: 0.08, maxZoom: 1.02 }}
+        fitViewOptions={{ padding: 0.06, maxZoom: 1.02 }}
         proOptions={{ hideAttribution: true }}
         nodesDraggable={false}
         nodesConnectable={false}
@@ -323,7 +364,6 @@ export function SupplyChainCanvas({
         )}
       </ReactFlow>
 
-      {/* Collapsible MiniMap toggle button cleanly tucked beside bottom-left controls */}
       <button
         type="button"
         onClick={() => setShowMiniMap((v) => !v)}

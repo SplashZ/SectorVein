@@ -24,6 +24,9 @@ export function filterGraph(
     if (node.entity_type === 'CORE_ANCHOR' || node.entity_id === coreEntityId) {
       return true;
     }
+    if (filter === 'CORE_ONLY') {
+      return node.status_tier === 'CORE_LEADER' && node.entity_type === 'A_SHARE';
+    }
     if (filter === 'DIRECT_ONLY') {
       return node.relation_tier === 'DIRECT';
     }

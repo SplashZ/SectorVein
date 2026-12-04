@@ -80,3 +80,7 @@
   - 后端门禁：`pytest backend/tests/test_api_m1.py -v` → `4 passed in 1.79s`。
   - 前端门禁：`npm run test --prefix frontend` → `5 passed (5)`；`npm run build --prefix frontend`（`tsc --noEmit && vite build`）→ 0 报错构建通过。
   - 浏览器实景 QA（`1440×900`，`http://127.0.0.1:5173/`）：全程 `0` console error、`0` 4xx/5xx 网络失败、`13/13` 卡片包围盒 `0` 重叠；实测并修复小地图遮挡、同列斜穿连线、整条路径居中防抽屉遮挡与双边路径去重，复验通过。
+- **2026-12-04 · M1.5 宽屏地位分层与拼音搜索升级通过**：
+  - 架构升级：16:9 **宽屏三层水平带**（上游多赛道横排 → 中游华为昇腾居中对称翼 → 下游横排）、单赛道 **Top 3 折叠收起**（`+N 家更多`，搜索自动展开）、后端新增 `status_tier`（核心龙头 / 骨干主力 / 弹性关联）与自动赛道排位（`segment_rank / segment_total / layer_total`）、抽屉新增 **“板块与赛道身位卡”**、工具栏新增 **`仅看核心`** 筛选与基于 `pinyin-pro` 的**拼音首字母逐字前缀搜索**（含多音字）。
+  - 门禁全绿：`python scripts/test_validate_seed.py`（8/8）、`python scripts/validate_seed.py backend/data/seed_ascend.json`（PASS 0 错）、`pytest backend/tests/test_api_m1.py -v`（4/4）、`npm run test --prefix frontend`（8/8，含拼音首字母与 `仅看核心` 单测）、`npm run build --prefix frontend`（`tsc --noEmit && vite build` 0 错）。
+  - 浏览器实景 QA：0 console error、0 4xx/5xx 失败、13/13 卡片 0 重叠；实测验证 `s` → `sz` 逐字拼音下拉、`神州数码` 双向穿透、`四川长虹` 水平中继穿透（含 `ResizeObserver` 防遮挡居中复验通过，距抽屉 56px 留白）及 `仅看核心`（13→5 龙头骨架）。

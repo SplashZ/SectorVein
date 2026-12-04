@@ -19,6 +19,10 @@ function makeNode(
     layer_code: layerCode,
     sub_segment: '测试环节',
     relation_tier: relationTier,
+    status_tier: relationTier === 'DIRECT' || relationTier === 'CORE' ? 'CORE_LEADER' : 'ELASTIC',
+    segment_rank: 1,
+    segment_total: 1,
+    layer_total: 1,
     credibility: 'CONFIRMED',
     moat_tags: ['壁垒'],
     primary_product: '测试产品',
@@ -104,6 +108,17 @@ describe('computeHighlightState', () => {
     for (const edge of aShareOnly.edges) {
       expect(aShareIds.has(edge.source_entity_id)).toBe(true);
       expect(aShareIds.has(edge.target_entity_id)).toBe(true);
+    }
+
+    const coreOnly = filterGraph(SAMPLE_NODES, SAMPLE_EDGES, 'CORE_ONLY', CORE_ID);
+    const coreOnlyIds = new Set(coreOnly.nodes.map((n) => n.entity_id));
+    expect(coreOnlyIds.has(1)).toBe(true); // Core anchor preserved
+    expect(coreOnlyIds.has(2)).toBe(true); // CORE_LEADER preserved
+    expect(coreOnlyIds.has(6)).toBe(false); // ELASTIC filtered out
+    expect(coreOnlyIds.has(5)).toBe(false); // Unlisted relay filtered out
+    for (const edge of coreOnly.edges) {
+      expect(coreOnlyIds.has(edge.source_entity_id)).toBe(true);
+      expect(coreOnlyIds.has(edge.target_entity_id)).toBe(true);
     }
   });
 });

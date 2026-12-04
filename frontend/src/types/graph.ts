@@ -1,8 +1,9 @@
 export type EntityType = 'CORE_ANCHOR' | 'A_SHARE' | 'UNLISTED';
 export type RelationTier = 'CORE' | 'DIRECT' | 'INDIRECT' | 'EQUITY';
+export type StatusTier = 'CORE_LEADER' | 'KEY_PLAYER' | 'ELASTIC';
 export type Credibility = 'CONFIRMED' | 'HIGH' | 'UNVERIFIED';
 export type RelationType = 'DIRECT_SUPPLY' | 'INDIRECT_SUPPLY' | 'EQUITY' | 'ECOSYSTEM';
-export type QuickFilter = 'ALL' | 'DIRECT_ONLY' | 'A_SHARE_ONLY';
+export type QuickFilter = 'ALL' | 'CORE_ONLY' | 'DIRECT_ONLY' | 'A_SHARE_ONLY';
 
 export interface ThemeSummary {
   id: number;
@@ -43,6 +44,10 @@ export interface GraphNodeData {
   layer_code: string;
   sub_segment: string;
   relation_tier: RelationTier;
+  status_tier: StatusTier;
+  segment_rank: number;
+  segment_total: number;
+  layer_total: number;
   credibility: Credibility;
   moat_tags: string[];
   primary_product: string | null;
@@ -125,6 +130,10 @@ export interface EntityDetail {
   layer_name: string;
   sub_segment: string;
   relation_tier: RelationTier;
+  status_tier: StatusTier;
+  segment_rank: number;
+  segment_total: number;
+  layer_total: number;
   credibility: Credibility;
   moat_tags: string[];
   tech_barrier_md: string;

@@ -37,6 +37,37 @@ from ..schemas import (
 
 router = APIRouter(prefix="/api", tags=["themes"])
 
+STATUS_SORT_ORDER = {"CORE_LEADER": 0, "KEY_PLAYER": 1, "ELASTIC": 2}
+CRED_SORT_ORDER = {"CONFIRMED": 0, "HIGH": 1, "UNVERIFIED": 2}
+
+
+def _compute_ranking_map(theme_entities: list[ThemeEntity]) -> dict[int, tuple[int, int, int]]:
+    """Return {theme_entity.id: (segment_rank, segment_total, layer_total)} sorted by status_tier."""
+    seg_groups: dict[tuple[str, str], list[ThemeEntity]] = {}
+    layer_counts: dict[str, int] = {}
+
+    for te in theme_entities:
+        layer_code = te.layer.code
+        if te.entity.entity_type == "A_SHARE":
+            layer_counts[layer_code] = layer_counts.get(layer_code, 0) + 1
+        key = (layer_code, te.sub_segment)
+        seg_groups.setdefault(key, []).append(te)
+
+    rank_map: dict[int, tuple[int, int, int]] = {}
+    for (layer_code, _seg), group in seg_groups.items():
+        group.sort(
+            key=lambda item: (
+                STATUS_SORT_ORDER.get(item.status_tier, 9),
+                CRED_SORT_ORDER.get(item.credibility, 9),
+                item.id,
+            )
+        )
+        seg_total = len(group)
+        layer_total = layer_counts.get(layer_code, 0)
+        for idx, item in enumerate(group, start=1):
+            rank_map[item.id] = (idx, seg_total, layer_total)
+    return rank_map
+
 
 def _safe_json_list(raw: str | None) -> list[str]:
     if not raw:
@@ -114,11 +145,13 @@ def get_theme_graph(slug: str, db: Session = Depends(get_db)) -> ThemeGraphOut:
 
     entity_ids = [te.entity_id for te in theme_entities]
     market_map = _latest_market_map(db, entity_ids)
+    rank_map = _compute_ranking_map(theme_entities)
 
     nodes: list[GraphNodeOut] = []
     for te in theme_entities:
         ent = te.entity
         snap = market_map.get(ent.id)
+        seg_rank, seg_total, layer_total = rank_map.get(te.id, (1, 1, 1))
         nodes.append(
             GraphNodeOut(
                 entity_id=ent.id,
@@ -130,6 +163,10 @@ def get_theme_graph(slug: str, db: Session = Depends(get_db)) -> ThemeGraphOut:
                 layer_code=te.layer.code,
                 sub_segment=te.sub_segment,
                 relation_tier=te.relation_tier,
+                status_tier=te.status_tier,
+                segment_rank=seg_rank,
+                segment_total=seg_total,
+                layer_total=layer_total,
                 credibility=te.credibility,
                 moat_tags=_safe_json_list(te.moat_tags_json),
                 primary_product=te.products[0].product_name if te.products else None,
@@ -184,6 +221,14 @@ def get_theme_entity_detail(slug: str, entity_id: int, db: Session = Depends(get
     )
     if te is None:
         raise HTTPException(status_code=404, detail=f"Entity {entity_id} not found in theme '{slug}'")
+
+    all_theme_entities = db.scalars(
+        select(ThemeEntity)
+        .where(ThemeEntity.theme_id == theme.id)
+        .options(selectinload(ThemeEntity.entity), selectinload(ThemeEntity.layer))
+    ).all()
+    rank_map = _compute_ranking_map(all_theme_entities)
+    seg_rank, seg_total, layer_total = rank_map.get(te.id, (1, 1, 1))
 
     ent = te.entity
     snap = db.scalar(
@@ -253,6 +298,10 @@ def get_theme_entity_detail(slug: str, entity_id: int, db: Session = Depends(get
         layer_name=te.layer.name,
         sub_segment=te.sub_segment,
         relation_tier=te.relation_tier,
+        status_tier=te.status_tier,
+        segment_rank=seg_rank,
+        segment_total=seg_total,
+        layer_total=layer_total,
         credibility=te.credibility,
         moat_tags=_safe_json_list(te.moat_tags_json),
         tech_barrier_md=te.tech_barrier_md,

@@ -7,6 +7,7 @@ import { M1PreviewDrawer } from './components/drawer/M1PreviewDrawer';
 import { SupplyChainCanvas } from './components/graph/SupplyChainCanvas';
 import { TopToolbar } from './components/layout/TopToolbar';
 import type { GraphNodeData, QuickFilter } from './types/graph';
+import { MAX_VISIBLE_PER_SEGMENT, makeSegmentKey } from './utils/graphLayout';
 import { computeHighlightState, filterGraph } from './utils/graphTraversal';
 
 const DEFAULT_THEME_SLUG = 'huawei-ascend';
@@ -14,6 +15,7 @@ const DEFAULT_THEME_SLUG = 'huawei-ascend';
 export function App() {
   const [selectedEntityId, setSelectedEntityId] = useState<number | null>(null);
   const [filter, setFilter] = useState<QuickFilter>('ALL');
+  const [expandedSegments, setExpandedSegments] = useState<Set<string>>(() => new Set());
   const [resetSignal, setResetSignal] = useState(0);
 
   const {
@@ -59,6 +61,44 @@ export function App() {
     [effectiveSelectedId, filtered.nodes, filtered.edges, graph?.theme.core_entity_id],
   );
 
+  const handleToggleSegment = useCallback((segmentKey: string) => {
+    setExpandedSegments((prev) => {
+      const next = new Set(prev);
+      if (next.has(segmentKey)) {
+        next.delete(segmentKey);
+      } else {
+        next.add(segmentKey);
+      }
+      return next;
+    });
+  }, []);
+
+  // Selecting an entity via search or drawer automatically reveals its segment if collapsed
+  const handleSelectEntity = useCallback(
+    (entityId: number | null) => {
+      if (entityId !== null) {
+        const target = nodeMap.get(entityId);
+        if (target) {
+          // If the target was filtered out by active filter, switch back to ALL so user always sees it
+          if (!filtered.nodes.some((n) => n.entity_id === entityId)) {
+            setFilter('ALL');
+          }
+          if (target.segment_total > MAX_VISIBLE_PER_SEGMENT) {
+            const segKey = makeSegmentKey(target.layer_code, target.sub_segment);
+            setExpandedSegments((prev) => {
+              if (prev.has(segKey)) return prev;
+              const next = new Set(prev);
+              next.add(segKey);
+              return next;
+            });
+          }
+        }
+      }
+      setSelectedEntityId(entityId);
+    },
+    [nodeMap, filtered.nodes],
+  );
+
   const handleResetView = useCallback(() => {
     setSelectedEntityId(null);
     setResetSignal((n) => n + 1);
@@ -92,10 +132,10 @@ export function App() {
     <div className="flex h-full w-full flex-col overflow-hidden bg-canvas">
       <TopToolbar
         theme={graph.theme}
-        nodes={filtered.nodes}
+        nodes={graph.nodes}
         filter={filter}
         onFilterChange={setFilter}
-        onSelectNode={setSelectedEntityId}
+        onSelectNode={handleSelectEntity}
         onResetView={handleResetView}
       />
 
@@ -107,12 +147,14 @@ export function App() {
             edges={filtered.edges}
             selectedEntityId={effectiveSelectedId}
             highlight={highlight}
+            expandedSegments={expandedSegments}
             resetSignal={resetSignal}
-            onSelectEntity={setSelectedEntityId}
+            onToggleSegment={handleToggleSegment}
+            onSelectEntity={handleSelectEntity}
           />
         </ReactFlowProvider>
 
-        {/* Bottom-right subtle status badge (moves left when drawer opens) */}
+        {/* Bottom-right subtle status badge */}
         <div
           style={{
             right: effectiveSelectedId !== null ? 456 : 16,
@@ -124,7 +166,7 @@ export function App() {
           <span>
             {syncStatus?.market?.finished_at
               ? `行情同步于 ${syncStatus.market.finished_at.slice(0, 16)}`
-              : 'M1 视觉样板 · 点击标的穿透昇腾链路'}
+              : 'M1.5 宽屏地位分层图谱 · 支持拼音首字母搜索'}
           </span>
         </div>
 
@@ -135,7 +177,7 @@ export function App() {
             corePaths={highlight.corePaths}
             nodeMap={nodeMap}
             onClose={() => setSelectedEntityId(null)}
-            onSelectEntity={setSelectedEntityId}
+            onSelectEntity={handleSelectEntity}
           />
         )}
       </main>
