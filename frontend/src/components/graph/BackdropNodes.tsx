@@ -1,6 +1,10 @@
 import { useStore, type Node, type NodeProps } from '@xyflow/react';
 import { ChevronDown, ChevronUp, Crown, ZoomIn } from 'lucide-react';
-import { getZoomLod } from '../../utils/zoomLod';
+import {
+  clamp,
+  computeAutoFitFontSize,
+  getAdaptiveTextScale,
+} from '../../utils/zoomLod';
 
 export interface BandBackdropData extends Record<string, unknown> {
   layerCode: string;
@@ -46,13 +50,28 @@ const BAND_STYLES: Record<string, { bg: string; border: string; titleColor: stri
   },
 };
 
+function useQuantizedZoom(): number {
+  return useStore((s) => Math.round(s.transform[2] * 50) / 50);
+}
+
 export function BandBackdropNode({ data }: NodeProps<Node<BandBackdropData>>) {
-  const lod = useStore((s) => getZoomLod(s.transform[2]));
+  const zoom = useQuantizedZoom();
   const palette = BAND_STYLES[data.layerCode] ?? BAND_STYLES.midstream;
-  const isMacro = lod === 'macro';
+  const scale = getAdaptiveTextScale(zoom, 0.6, 0.88, 1.48);
+
+  const titlePx = computeAutoFitFontSize(data.title, {
+    basePx: 13.5,
+    zoom,
+    availableWidthPx: Math.max(data.width - 260, 260),
+    minPx: 12,
+    maxPx: 20,
+    exponent: 0.6,
+  });
+  const pillPx = clamp(11 * scale, 10, 14);
 
   return (
     <div
+      data-band-header="true"
       style={{
         width: data.width,
         height: data.height,
@@ -61,21 +80,22 @@ export function BandBackdropNode({ data }: NodeProps<Node<BandBackdropData>>) {
       }}
       className="pointer-events-none select-none rounded-2xl border px-6 pt-3"
     >
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <span
-            style={{ color: palette.titleColor }}
-            className={`font-semibold tracking-wide transition-all ${
-              isMacro ? 'text-[17px] font-bold' : 'text-[13px]'
-            }`}
+            data-adaptive-text="true"
+            style={{ color: palette.titleColor, fontSize: `${titlePx}px` }}
+            className="whitespace-nowrap font-bold leading-tight tracking-wide"
           >
             {data.title}
           </span>
           <span
-            style={{ backgroundColor: palette.pillBg, color: palette.titleColor }}
-            className={`tabular-nums rounded-full px-2 py-0.5 font-semibold ${
-              isMacro ? 'text-[12px]' : 'text-[11px]'
-            }`}
+            style={{
+              backgroundColor: palette.pillBg,
+              color: palette.titleColor,
+              fontSize: `${pillPx.toFixed(1)}px`,
+            }}
+            className="tabular-nums whitespace-nowrap rounded-full px-2 py-0.5 font-semibold"
           >
             共 {data.count} 节点
           </span>
@@ -83,11 +103,10 @@ export function BandBackdropNode({ data }: NodeProps<Node<BandBackdropData>>) {
 
         {data.coreCount > 0 && (
           <span
-            className={`inline-flex items-center gap-1 rounded-full border border-amber-200/90 bg-amber-50/90 px-2 py-0.5 font-semibold text-amber-800 ${
-              isMacro ? 'text-[12px]' : 'text-[10px]'
-            }`}
+            style={{ fontSize: `${clamp(10.5 * scale, 10, 13.5).toFixed(1)}px` }}
+            className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-amber-200/90 bg-amber-50/90 px-2 py-0.5 font-semibold text-amber-800"
           >
-            <Crown className={`${isMacro ? 'h-3 w-3' : 'h-2.5 w-2.5'} text-amber-500`} />
+            <Crown className="h-3 w-3 shrink-0 text-amber-500" />
             核心龙头 {data.coreCount} 家
           </span>
         )}
@@ -97,12 +116,24 @@ export function BandBackdropNode({ data }: NodeProps<Node<BandBackdropData>>) {
 }
 
 export function SegmentBackdropNode({ data }: NodeProps<Node<SegmentBackdropData>>) {
-  const lod = useStore((s) => getZoomLod(s.transform[2]));
+  const zoom = useQuantizedZoom();
   const canToggle = data.totalCount > 3;
-  const isMacro = lod === 'macro';
+  const scale = getAdaptiveTextScale(zoom, 0.52, 0.88, 1.38);
+
+  // Reserve space for padding (24px), count pill (~34px), zoom icon (~16px), gap (8px)
+  const titlePx = computeAutoFitFontSize(data.title, {
+    basePx: 11.8,
+    zoom,
+    availableWidthPx: Math.max(data.width - 78, 120),
+    minPx: 9.5,
+    maxPx: 15.5,
+    exponent: 0.52,
+  });
+  const countPx = clamp(10.5 * scale, 9.5, 13);
 
   return (
     <div
+      data-segment-header="true"
       style={{
         width: data.width,
         height: data.height,
@@ -117,20 +148,21 @@ export function SegmentBackdropNode({ data }: NodeProps<Node<SegmentBackdropData
           e.stopPropagation();
           data.onFocusSegment?.(data.segmentKey);
         }}
-        className="pointer-events-auto nodrag nopan group flex w-full items-center justify-between rounded-md px-0.5 py-0.5 text-left transition hover:bg-blue-50/70"
+        className="pointer-events-auto nodrag nopan group flex w-full items-center justify-between gap-1.5 rounded-md px-0.5 py-0.5 text-left transition hover:bg-blue-50/70"
       >
-        <span
-          className={`flex items-center gap-1 truncate font-semibold tracking-wide transition-colors group-hover:text-blue-700 ${
-            isMacro ? 'text-[13.5px] font-bold text-slate-700' : 'text-[11px] text-slate-600'
-          }`}
-        >
-          <span className="truncate">{data.title}</span>
+        <span className="flex items-center gap-1 font-semibold tracking-wide text-slate-700 transition-colors group-hover:text-blue-700">
+          <span
+            data-adaptive-text="true"
+            style={{ fontSize: `${titlePx}px` }}
+            className="whitespace-nowrap leading-tight"
+          >
+            {data.title}
+          </span>
           <ZoomIn className="h-3 w-3 shrink-0 text-blue-500 opacity-0 transition group-hover:opacity-100" />
         </span>
         <span
-          className={`tabular-nums shrink-0 font-medium text-slate-400 ${
-            isMacro ? 'text-[12px]' : 'text-[10px]'
-          }`}
+          style={{ fontSize: `${countPx.toFixed(1)}px` }}
+          className="tabular-nums shrink-0 whitespace-nowrap font-medium text-slate-400"
         >
           {data.totalCount} 家
         </span>
@@ -144,16 +176,17 @@ export function SegmentBackdropNode({ data }: NodeProps<Node<SegmentBackdropData
               e.stopPropagation();
               data.onToggleExpand?.(data.segmentKey);
             }}
-            className="nodrag nopan inline-flex h-6 w-full items-center justify-center gap-1 rounded-lg border border-slate-200/90 bg-white/95 text-[10px] font-medium text-ink-secondary shadow-xs transition hover:border-blue-300 hover:text-blue-700"
+            style={{ fontSize: `${clamp(10.5 * scale, 9.5, 12.5).toFixed(1)}px` }}
+            className="nodrag nopan inline-flex h-6 w-full items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-slate-200/90 bg-white/95 font-medium text-ink-secondary shadow-xs transition hover:border-blue-300 hover:text-blue-700"
           >
             {data.isExpanded ? (
               <>
-                <ChevronUp className="h-3 w-3" />
+                <ChevronUp className="h-3 w-3 shrink-0" />
                 收起至 Top 3
               </>
             ) : (
               <>
-                <ChevronDown className="h-3 w-3" />
+                <ChevronDown className="h-3 w-3 shrink-0" />
                 展开其余 +{data.hiddenCount} 家
               </>
             )}

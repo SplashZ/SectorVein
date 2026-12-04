@@ -1,7 +1,12 @@
 import { Handle, Position, useStore, type Node, type NodeProps } from '@xyflow/react';
 import { Cpu, Crown, GitBranch, Package, ShieldCheck } from 'lucide-react';
 import type { Credibility, GraphNodeData, RelationTier, StatusTier } from '../../types/graph';
-import { getZoomLod } from '../../utils/zoomLod';
+import {
+  clamp,
+  computeAutoFitFontSize,
+  getAdaptiveTextScale,
+  getZoomLod,
+} from '../../utils/zoomLod';
 
 export interface EntityNodeFlowData extends Record<string, unknown> {
   entity: GraphNodeData;
@@ -44,6 +49,10 @@ const CREDIBILITY_DOT: Record<Credibility, { color: string; title: string }> = {
 
 const HIDDEN_HANDLE = '!h-2 !w-2 !border-0 !bg-transparent !opacity-0';
 
+function useQuantizedZoom(): number {
+  return useStore((s) => Math.round(s.transform[2] * 50) / 50);
+}
+
 function BindingDots({ status }: { status: StatusTier }) {
   const filled = status === 'CORE_LEADER' ? 3 : status === 'KEY_PLAYER' ? 2 : 1;
   const activeColor =
@@ -56,7 +65,7 @@ function BindingDots({ status }: { status: StatusTier }) {
         : '弹性关联（间接/参股）';
 
   return (
-    <span title={title} className="inline-flex items-center gap-[3px]">
+    <span title={title} className="inline-flex shrink-0 items-center gap-[3px]">
       {[0, 1, 2].map((idx) => (
         <span
           key={idx}
@@ -99,9 +108,34 @@ function AllHandles() {
 }
 
 export function CoreAnchorNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
-  const lod = useStore((s) => getZoomLod(s.transform[2]));
+  const zoom = useQuantizedZoom();
+  const lod = getZoomLod(zoom);
   const { entity, isSelected, isDimmed } = data;
   const isMacro = lod === 'macro';
+  const scale = getAdaptiveTextScale(zoom, 0.52, 0.86, 1.38);
+
+  const macroTitlePx = computeAutoFitFontSize(entity.name, {
+    basePx: 20,
+    zoom,
+    availableWidthPx: 212,
+    minPx: 16,
+    maxPx: 26,
+  });
+  const stdTitlePx = computeAutoFitFontSize(entity.name, {
+    basePx: 17,
+    zoom,
+    availableWidthPx: 212,
+    minPx: 14,
+    maxPx: 20,
+  });
+  const subtitleText = 'AI 算力芯片 · 超节点 · CANN 生态';
+  const subtitlePx = computeAutoFitFontSize(subtitleText, {
+    basePx: 11,
+    zoom,
+    availableWidthPx: 212,
+    minPx: 9.5,
+    maxPx: 12,
+  });
 
   return (
     <div
@@ -112,7 +146,7 @@ export function CoreAnchorNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
         transition: 'opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms ease, box-shadow 180ms ease',
       }}
       className={[
-        'relative flex h-[108px] w-[236px] cursor-pointer flex-col overflow-hidden rounded-[14px] bg-[#0F172A] px-4 py-3.5 text-white',
+        'relative flex h-[114px] w-[248px] cursor-pointer flex-col overflow-hidden rounded-[14px] bg-[#0F172A] px-4 py-3.5 text-white',
         isMacro ? 'items-center justify-center text-center' : 'justify-between',
         isSelected
           ? 'ring-2 ring-blue-500 ring-offset-2 ring-offset-[#F7F8FA] shadow-anchor'
@@ -125,28 +159,48 @@ export function CoreAnchorNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
 
       {isMacro ? (
         <>
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-blue-500/25 px-2.5 py-0.5 text-[11px] font-semibold text-blue-200">
-            <Cpu className="h-3.5 w-3.5" />
+          <div
+            style={{ fontSize: `${clamp(11 * scale, 10, 14).toFixed(1)}px` }}
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-blue-500/25 px-2.5 py-0.5 font-semibold text-blue-200"
+          >
+            <Cpu className="h-3.5 w-3.5 shrink-0" />
             核心锚点
           </div>
-          <div className="mt-1.5 text-[23px] font-extrabold tracking-tight text-white">
+          <div
+            data-adaptive-text="true"
+            style={{ fontSize: `${macroTitlePx}px` }}
+            className="mt-1.5 whitespace-nowrap font-extrabold leading-tight tracking-tight text-white"
+          >
             {entity.name}
           </div>
         </>
       ) : (
         <>
           <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-500/20 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-blue-200">
-              <Cpu className="h-3 w-3" />
+            <span
+              style={{ fontSize: `${clamp(10 * scale, 9.5, 11.5).toFixed(1)}px` }}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-blue-500/20 px-2 py-0.5 font-semibold tracking-wide text-blue-200"
+            >
+              <Cpu className="h-3 w-3 shrink-0" />
               核心锚点 · Ascend
             </span>
             <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
           </div>
 
           <div>
-            <div className="text-[17px] font-bold tracking-tight text-white">{entity.name}</div>
-            <div className="mt-0.5 truncate text-[11px] text-slate-300">
-              AI 算力芯片 · 超节点 · CANN 生态
+            <div
+              data-adaptive-text="true"
+              style={{ fontSize: `${stdTitlePx}px` }}
+              className="whitespace-nowrap font-bold leading-tight tracking-tight text-white"
+            >
+              {entity.name}
+            </div>
+            <div
+              data-adaptive-text="true"
+              style={{ fontSize: `${subtitlePx}px` }}
+              className="mt-1 whitespace-nowrap leading-snug text-slate-300"
+            >
+              {subtitleText}
             </div>
           </div>
         </>
@@ -156,7 +210,8 @@ export function CoreAnchorNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
 }
 
 export function StockEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
-  const lod = useStore((s) => getZoomLod(s.transform[2]));
+  const zoom = useQuantizedZoom();
+  const lod = getZoomLod(zoom);
   const { entity, isSelected, isHighlighted, isDimmed } = data;
   const tier = TIER_META[entity.relation_tier] ?? TIER_META.DIRECT;
   const cred = CREDIBILITY_DOT[entity.credibility] ?? CREDIBILITY_DOT.HIGH;
@@ -167,7 +222,10 @@ export function StockEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
   const isMacro = lod === 'macro';
   const isDetail = lod === 'detail';
 
-  const heightClass = isLeader ? 'h-[96px]' : isElastic ? 'h-[78px]' : 'h-[88px]';
+  const scale = getAdaptiveTextScale(zoom, 0.5, 0.86, 1.38);
+
+  // Card dimensions match graphLayout.ts exactly: width 230px, inner width ~204px
+  const heightClass = isLeader ? 'h-[106px]' : isElastic ? 'h-[90px]' : 'h-[98px]';
   const surfaceClass = isLeader
     ? 'bg-gradient-to-b from-white to-[#F8FAFF]'
     : isElastic
@@ -186,6 +244,39 @@ export function StockEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
           ? 'border border-slate-200/80 shadow-xs hover:-translate-y-[1px] hover:border-slate-300 hover:bg-white'
           : 'border border-slate-200/95 shadow-card hover:-translate-y-[1px] hover:border-slate-300 hover:shadow-cardHover';
 
+  // Auto-fitted zoom-adaptive font sizes guaranteeing zero ellipsis across all text slots
+  const macroNamePx = computeAutoFitFontSize(entity.name, {
+    basePx: isLeader ? 17.5 : isElastic ? 15 : 16.5,
+    zoom,
+    availableWidthPx: isLeader ? 142 : 200,
+    minPx: 12,
+    maxPx: 22,
+  });
+  const macroMetaPx = clamp(11.5 * scale, 10.5, 14.5);
+
+  const stdNamePx = computeAutoFitFontSize(entity.name, {
+    basePx: isLeader ? 14.5 : isElastic ? 13.5 : 14,
+    zoom,
+    availableWidthPx: isLeader ? 102 : 148,
+    minPx: 11,
+    maxPx: 16.5,
+  });
+  const codePx = clamp(11 * scale, 10, 12.2);
+  const metaPx = clamp(10 * scale, 9.5, 11.5);
+  const footerPx = clamp(10.5 * scale, 9.5, 11.8);
+
+  const detailProductText = entity.primary_product ?? '';
+  const detailProductPx = detailProductText
+    ? computeAutoFitFontSize(detailProductText, {
+        basePx: 10.5,
+        zoom,
+        availableWidthPx: 186,
+        maxLines: 2,
+        minPx: 8.5,
+        maxPx: 11.2,
+      })
+    : 10;
+
   return (
     <div
       data-entity-card="true"
@@ -196,7 +287,7 @@ export function StockEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
         transition: 'opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease',
       }}
       className={[
-        'group relative flex w-[214px] cursor-pointer flex-col overflow-hidden rounded-[10px] pl-3.5 pr-3',
+        'group relative flex w-[230px] cursor-pointer flex-col overflow-hidden rounded-[10px] pl-3.5 pr-3',
         isMacro
           ? 'justify-center py-2'
           : isLeader
@@ -229,31 +320,40 @@ export function StockEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
 
       <AllHandles />
 
-      {/* MACRO LOD: High-contrast landmark typography readable even at 55% zoom */}
+      {/* MACRO LOD: Zoom-adaptive high-contrast landmark typography */}
       {isMacro ? (
         <div className="flex flex-col items-start justify-center gap-1.5">
           <div className="flex w-full items-center justify-between gap-2">
             <span
-              className={`truncate tracking-tight text-ink-primary ${
+              data-adaptive-text="true"
+              style={{ fontSize: `${macroNamePx}px` }}
+              className={`whitespace-nowrap leading-tight tracking-tight text-ink-primary ${
                 isLeader
-                  ? 'text-[19px] font-extrabold'
+                  ? 'font-extrabold'
                   : isElastic
-                    ? 'text-[15.5px] font-semibold text-slate-700'
-                    : 'text-[17px] font-bold'
+                    ? 'font-semibold text-slate-700'
+                    : 'font-bold'
               }`}
             >
               {entity.name}
             </span>
             {isLeader && (
-              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800">
-                <Crown className="h-3 w-3 text-amber-500" />
+              <span
+                style={{ fontSize: `${clamp(10.5 * scale, 10, 12.5).toFixed(1)}px` }}
+                className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 font-bold text-amber-800"
+              >
+                <Crown className="h-3 w-3 shrink-0 text-amber-500" />
                 核心
               </span>
             )}
           </div>
           <div className="flex items-center gap-2">
             <BindingDots status={entity.status_tier} />
-            <span className="text-[11.5px] font-medium text-ink-secondary">
+            <span
+              data-adaptive-text="true"
+              style={{ fontSize: `${macroMetaPx.toFixed(1)}px` }}
+              className="whitespace-nowrap font-medium text-ink-secondary"
+            >
               {tier.label} · {isLeader ? '龙头' : isElastic ? '弹性' : '骨干'}
             </span>
           </div>
@@ -262,22 +362,27 @@ export function StockEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
         <>
           {/* STANDARD & DETAIL LOD: Row 1 */}
           <div className="flex items-center justify-between gap-1.5">
-            <div className="flex min-w-0 items-center gap-1.5">
+            <div className="flex items-center gap-1.5">
               <span
-                className={`truncate leading-tight text-ink-primary ${
-                  isLeader ? 'text-[14px] font-bold' : isElastic ? 'text-[13px] font-semibold' : 'text-[14px] font-semibold'
+                data-adaptive-text="true"
+                style={{ fontSize: `${stdNamePx}px` }}
+                className={`whitespace-nowrap leading-tight text-ink-primary ${
+                  isLeader ? 'font-bold' : 'font-semibold'
                 }`}
               >
                 {entity.name}
               </span>
               {isLeader && (
-                <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-amber-200/90 bg-amber-50 px-1.5 py-[1px] text-[9px] font-semibold text-amber-800">
-                  <Crown className="h-2.5 w-2.5 text-amber-500" />
+                <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-amber-200/90 bg-amber-50 px-1.5 py-[1px] text-[9px] font-semibold text-amber-800">
+                  <Crown className="h-2.5 w-2.5 shrink-0 text-amber-500" />
                   核心
                 </span>
               )}
             </div>
-            <span className="tabular-nums shrink-0 text-[11px] font-medium text-ink-muted">
+            <span
+              style={{ fontSize: `${codePx.toFixed(1)}px` }}
+              className="tabular-nums shrink-0 whitespace-nowrap font-medium text-ink-muted"
+            >
               {entity.stock_code}
             </span>
           </div>
@@ -286,50 +391,67 @@ export function StockEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
           <div className="flex items-center justify-between gap-1.5">
             <div className="flex items-center gap-1.5">
               <BindingDots status={entity.status_tier} />
-              <span className="text-[10px] font-medium text-ink-muted">
+              <span
+                style={{ fontSize: `${metaPx.toFixed(1)}px` }}
+                className="whitespace-nowrap font-medium text-ink-muted"
+              >
                 {isLeader ? '核心龙头' : isElastic ? '弹性关联' : '骨干主力'}
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
-              <span className={`rounded-full px-1.5 py-[1px] text-[10px] font-semibold ${tier.pillClass}`}>
+              <span
+                style={{ fontSize: `${metaPx.toFixed(1)}px` }}
+                className={`whitespace-nowrap rounded-full px-1.5 py-[1px] font-semibold ${tier.pillClass}`}
+              >
                 {tier.label}
               </span>
               <span
                 title={cred.title}
                 style={{ backgroundColor: cred.color }}
-                className="h-1.5 w-1.5 rounded-full"
+                className="h-1.5 w-1.5 shrink-0 rounded-full"
               />
             </div>
           </div>
 
-          {/* Row 3: DETAIL reveals primary supplied product inline; STANDARD shows market/evidence strip */}
-          {isDetail && entity.primary_product ? (
+          {/* Row 3: DETAIL wraps full primary supplied product without ellipsis; STANDARD shows market strip */}
+          {isDetail && detailProductText ? (
             <div
               data-detail-product="true"
-              title={`主供产品：${entity.primary_product}${entity.moat_tags[0] ? ` · 壁垒：${entity.moat_tags[0]}` : ''}`}
-              className="flex items-center gap-1 border-t border-blue-100/80 pt-1 text-[10px] font-medium text-blue-700"
+              data-adaptive-text="true"
+              title={`主供产品：${detailProductText}${entity.moat_tags[0] ? ` · 壁垒：${entity.moat_tags[0]}` : ''}`}
+              className="flex items-start gap-1 border-t border-blue-100/80 pt-1 font-medium text-blue-700"
             >
-              <Package className="h-2.5 w-2.5 shrink-0 text-blue-500" />
-              <span className="truncate">{entity.primary_product}</span>
+              <Package className="mt-[2px] h-2.5 w-2.5 shrink-0 text-blue-500" />
+              <span
+                style={{ fontSize: `${detailProductPx}px` }}
+                className="break-words leading-[1.22]"
+              >
+                {detailProductText}
+              </span>
             </div>
           ) : (
-            <div className="flex items-center justify-between border-t border-slate-100 pt-1 text-[10px]">
+            <div
+              style={{ fontSize: `${footerPx.toFixed(1)}px` }}
+              className="flex items-center justify-between border-t border-slate-100 pt-1"
+            >
               {entity.market ? (
                 <>
-                  <span className="tabular-nums font-medium text-ink-secondary">
+                  <span className="tabular-nums whitespace-nowrap font-medium text-ink-secondary">
                     市值 {formatMarketCap(entity.market.total_mv)}
                   </span>
-                  <span className={`tabular-nums rounded px-1.5 py-[1px] text-[10px] font-semibold ${pct.className}`}>
+                  <span
+                    className={`tabular-nums whitespace-nowrap rounded px-1.5 py-[1px] font-semibold ${pct.className}`}
+                  >
                     {pct.text}
                   </span>
                 </>
               ) : (
                 <>
-                  <span className="inline-flex items-center gap-1 text-ink-muted">
-                    <ShieldCheck className="h-3 w-3 text-emerald-600/80" />
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap text-ink-muted">
+                    <ShieldCheck className="h-3 w-3 shrink-0 text-emerald-600/80" />
                     {entity.products_count} 产品 · {entity.evidences_count} 证据
                   </span>
-                  <span className="tabular-nums rounded bg-slate-100/80 px-1.5 py-[1px] font-medium text-slate-400">
+                  <span className="tabular-nums whitespace-nowrap rounded bg-slate-100/80 px-1.5 py-[1px] font-medium text-slate-400">
                     待同步
                   </span>
                 </>
@@ -343,9 +465,27 @@ export function StockEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
 }
 
 export function RelayEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
-  const lod = useStore((s) => getZoomLod(s.transform[2]));
+  const zoom = useQuantizedZoom();
+  const lod = getZoomLod(zoom);
   const { entity, isSelected, isHighlighted, isDimmed } = data;
   const isMacro = lod === 'macro';
+
+  const namePx = computeAutoFitFontSize(entity.name, {
+    basePx: isMacro ? 15.5 : 13.5,
+    zoom,
+    availableWidthPx: isMacro ? 142 : 122,
+    minPx: 11,
+    maxPx: 19,
+  });
+  const subText = `${entity.industry ?? '生态中继实体'} · 领先级整机伙伴`;
+  const subPx = computeAutoFitFontSize(subText, {
+    basePx: 11,
+    zoom,
+    availableWidthPx: 202,
+    maxLines: 2,
+    minPx: 9,
+    maxPx: 11.5,
+  });
 
   return (
     <div
@@ -356,7 +496,7 @@ export function RelayEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
         transition: 'opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms ease, border-color 180ms ease',
       }}
       className={[
-        'relative flex h-[70px] w-[214px] cursor-pointer flex-col rounded-[10px] border-[1.5px] border-dashed bg-[#F1F5F9] px-3 py-2',
+        'relative flex h-[78px] w-[230px] cursor-pointer flex-col rounded-[10px] border-[1.5px] border-dashed bg-[#F1F5F9] px-3 py-2',
         isMacro ? 'justify-center' : 'justify-between',
         isSelected
           ? 'border-blue-600 bg-blue-50/70 shadow-cardSelected'
@@ -369,17 +509,25 @@ export function RelayEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
       <AllHandles />
 
       <div className="flex items-center justify-between gap-2">
-        <span className={`truncate font-semibold text-ink-primary ${isMacro ? 'text-[16px] font-bold' : 'text-[13px]'}`}>
+        <span
+          data-adaptive-text="true"
+          style={{ fontSize: `${namePx}px` }}
+          className={`whitespace-nowrap leading-tight text-ink-primary ${isMacro ? 'font-bold' : 'font-semibold'}`}
+        >
           {entity.name}
         </span>
-        <span className="inline-flex shrink-0 items-center gap-1 rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
-          <GitBranch className="h-2.5 w-2.5" />
+        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+          <GitBranch className="h-2.5 w-2.5 shrink-0" />
           {isMacro ? '中继' : '非上市中继'}
         </span>
       </div>
       {!isMacro && (
-        <div className="truncate text-[11px] text-ink-secondary">
-          {entity.industry ?? '生态中继实体'} · 领先级整机伙伴
+        <div
+          data-adaptive-text="true"
+          style={{ fontSize: `${subPx}px` }}
+          className="break-words leading-snug text-ink-secondary"
+        >
+          {subText}
         </div>
       )}
     </div>

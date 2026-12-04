@@ -2,16 +2,16 @@ import type { GraphNodeData, StatusTier, ThemeLayer } from '../types/graph';
 
 export const MAX_VISIBLE_PER_SEGMENT = 3;
 
-export const CARD_WIDTH = 214;
-export const CORE_ANCHOR_SIZE = { width: 236, height: 108 } as const;
-export const RELAY_SIZE = { width: 214, height: 70 } as const;
+export const CARD_WIDTH = 230;
+export const CORE_ANCHOR_SIZE = { width: 248, height: 114 } as const;
+export const RELAY_SIZE = { width: 230, height: 78 } as const;
 
 export function getCardDimensions(node: GraphNodeData): { width: number; height: number } {
   if (node.entity_type === 'CORE_ANCHOR') return CORE_ANCHOR_SIZE;
   if (node.entity_type === 'UNLISTED') return RELAY_SIZE;
-  if (node.status_tier === 'CORE_LEADER') return { width: CARD_WIDTH, height: 96 };
-  if (node.status_tier === 'ELASTIC') return { width: CARD_WIDTH, height: 78 };
-  return { width: CARD_WIDTH, height: 88 };
+  if (node.status_tier === 'CORE_LEADER') return { width: CARD_WIDTH, height: 106 };
+  if (node.status_tier === 'ELASTIC') return { width: CARD_WIDTH, height: 90 };
+  return { width: CARD_WIDTH, height: 98 };
 }
 
 export interface SegmentBox {
@@ -63,12 +63,12 @@ const STATUS_RANK: Record<StatusTier, number> = {
   ELASTIC: 2,
 };
 
-const BAND_HEADER_H = 44;
+const BAND_HEADER_H = 50;
 const BAND_PAD_X = 24;
 const BAND_PAD_BOTTOM = 20;
 const BAND_GAP_Y = 84;
 
-const SEG_HEADER_H = 30;
+const SEG_HEADER_H = 34;
 const SEG_PAD_X = 12;
 const SEG_PAD_BOTTOM = 12;
 const SEG_FOOTER_TOGGLE_H = 32;

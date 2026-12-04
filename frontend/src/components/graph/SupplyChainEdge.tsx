@@ -8,7 +8,7 @@ import {
   type EdgeProps,
 } from '@xyflow/react';
 import type { RelationType } from '../../types/graph';
-import { getZoomLod } from '../../utils/zoomLod';
+import { clamp, getAdaptiveTextScale, getZoomLod } from '../../utils/zoomLod';
 
 export interface SupplyChainEdgeData extends Record<string, unknown> {
   relationType: RelationType;
@@ -37,7 +37,10 @@ export function SupplyChainEdge({
   data,
   markerEnd,
 }: EdgeProps<Edge<SupplyChainEdgeData>>) {
-  const lod = useStore((s) => getZoomLod(s.transform[2]));
+  const zoom = useStore((s) => Math.round(s.transform[2] * 50) / 50);
+  const lod = getZoomLod(zoom);
+  const edgeLabelScale = getAdaptiveTextScale(zoom, 0.62, 0.84, 1.42);
+  const edgeLabelPx = clamp((data?.isHighlighted ? 10.5 : 9.8) * edgeLabelScale, 9, 14.5);
 
   const relationType = data?.relationType ?? 'DIRECT_SUPPLY';
   const strength = data?.strength ?? 'NORMAL';
@@ -137,16 +140,18 @@ export function SupplyChainEdge({
         <EdgeLabelRenderer>
           <div
             data-edge-label="true"
+            data-adaptive-text="true"
             style={{
               position: 'absolute',
               transform: `translate(-50%, -50%) translate(${labelX + labelShiftX}px, ${labelY + labelShiftY}px)`,
+              fontSize: `${edgeLabelPx.toFixed(1)}px`,
               pointerEvents: 'none',
             }}
             className={[
               'nodrag nopan z-20 whitespace-nowrap rounded-full border px-2 py-0.5 backdrop-blur-sm transition-opacity',
               isHighlighted
-                ? 'border-slate-200/95 bg-white/95 text-[10px] font-medium text-ink-primary shadow-sm'
-                : 'border-slate-200/80 bg-white/88 text-[9.5px] font-medium text-slate-600 shadow-xs',
+                ? 'border-slate-200/95 bg-white/95 font-medium text-ink-primary shadow-sm'
+                : 'border-slate-200/80 bg-white/88 font-medium text-slate-600 shadow-xs',
             ].join(' ')}
           >
             {data?.edgeLabel}
