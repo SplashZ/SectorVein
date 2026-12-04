@@ -263,7 +263,7 @@ export function App() {
             ) : (
               <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
             )}
-            <span className="truncate">{toast.text}</span>
+            <span className="leading-snug">{toast.text}</span>
             <button
               type="button"
               onClick={() => setToast(null)}

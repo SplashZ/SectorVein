@@ -70,7 +70,7 @@ export function TopToolbar({
 
       {/* Center: Pinyin + Code/Name/Segment Search & Quick Filters */}
       <div className="flex items-center gap-2.5">
-        <div className="relative w-60 xl:w-64">
+        <div className="relative w-64 xl:w-72">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
           <input
             ref={inputRef}
@@ -91,7 +91,7 @@ export function TopToolbar({
                 setIsSearchOpen(false);
               }
             }}
-            placeholder="搜索代码 / 简称 / 拼音首字母 / 赛道..."
+            placeholder="搜索代码 / 简称 / 拼音 / 赛道"
             className="h-8 w-full rounded-lg border border-slate-200 bg-slate-50/80 pl-8 pr-7 text-[12px] text-ink-primary placeholder:text-slate-400 transition focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/15"
           />
           {query && (
@@ -108,43 +108,91 @@ export function TopToolbar({
           {isSearchOpen && trimmedLen > 0 && (
             <div
               data-testid="search-dropdown"
-              className="absolute left-0 right-0 top-10 z-50 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg"
+              className="editorial-scroll absolute left-0 top-10 z-50 max-h-[420px] w-[420px] max-w-[calc(100vw-32px)] overflow-y-auto rounded-xl border border-slate-200 bg-white py-1.5 shadow-xl"
             >
               {matches.length === 0 ? (
-                <div className="px-3 py-2 text-[12px] text-slate-400">未找到匹配标的</div>
+                <div className="px-3.5 py-2.5 text-[12px] text-slate-400">未找到匹配标的</div>
               ) : (
-                matches.map(({ node, pinyinInitials, matchedByPinyin }) => (
-                  <button
-                    key={node.entity_id}
-                    type="button"
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      handlePick(node.entity_id);
-                    }}
-                    className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[12px] transition hover:bg-slate-50"
-                  >
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate font-semibold text-ink-primary">{node.name}</span>
-                      {node.status_tier === 'CORE_LEADER' && node.entity_type === 'A_SHARE' && (
-                        <Crown className="h-3 w-3 shrink-0 text-amber-500" />
-                      )}
-                      <span className="tabular-nums shrink-0 text-[11px] text-ink-muted">
-                        {node.stock_code ?? '非上市'}
-                      </span>
-                      {matchedByPinyin && (
-                        <span className="tabular-nums rounded bg-blue-50 px-1 py-0.5 text-[10px] font-semibold tracking-wider text-blue-700">
-                          <span className="underline decoration-blue-400">
-                            {pinyinInitials.slice(0, trimmedLen)}
+                matches.map(({ node, pinyinInitials, matchedByPinyin }) => {
+                  const pct = node.market?.pct_chg;
+                  const pctClass =
+                    pct === null || pct === undefined
+                      ? 'text-slate-400'
+                      : pct > 0
+                        ? 'text-ashare-up'
+                        : pct < 0
+                          ? 'text-ashare-down'
+                          : 'text-slate-500';
+                  return (
+                    <button
+                      key={node.entity_id}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handlePick(node.entity_id);
+                      }}
+                      className="flex w-full flex-col gap-1 border-b border-slate-100/80 px-3.5 py-2.5 text-left transition last:border-b-0 hover:bg-slate-50/90"
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="whitespace-nowrap text-[13px] font-semibold text-ink-primary">
+                            {node.name}
                           </span>
-                          <span className="text-blue-400">{pinyinInitials.slice(trimmedLen)}</span>
+                          {node.status_tier === 'CORE_LEADER' && node.entity_type === 'A_SHARE' && (
+                            <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-1.5 py-[1px] text-[12px] font-semibold leading-none text-amber-800">
+                              <Crown className="h-3 w-3 text-amber-500" />
+                              核心
+                            </span>
+                          )}
+                          <span className="tabular-nums shrink-0 whitespace-nowrap text-[12px] font-medium text-ink-muted">
+                            {node.stock_code ?? '非上市中继'}
+                          </span>
+                          {matchedByPinyin && (
+                            <span className="tabular-nums shrink-0 whitespace-nowrap rounded bg-blue-50 px-1.5 py-0.5 text-[12px] font-semibold leading-none tracking-wider text-blue-700">
+                              <span className="underline decoration-blue-400">
+                                {pinyinInitials.slice(0, trimmedLen)}
+                              </span>
+                              <span className="text-blue-400">{pinyinInitials.slice(trimmedLen)}</span>
+                            </span>
+                          )}
+                        </div>
+                        <span className="shrink-0 whitespace-nowrap rounded-md bg-slate-100 px-2 py-0.5 text-[12px] font-medium text-ink-secondary">
+                          {node.sub_segment}
                         </span>
-                      )}
-                    </div>
-                    <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-ink-secondary">
-                      {node.sub_segment}
-                    </span>
-                  </button>
-                ))
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 text-[12px] text-ink-muted">
+                        <span className="whitespace-nowrap">
+                          {node.layer_code === 'upstream'
+                            ? '上游'
+                            : node.layer_code === 'downstream'
+                              ? '下游'
+                              : '中游'}
+                          {' · '}
+                          {node.relation_tier === 'DIRECT'
+                            ? '直接供应'
+                            : node.relation_tier === 'INDIRECT'
+                              ? '二级间接'
+                              : node.relation_tier === 'EQUITY'
+                                ? '股权参股'
+                                : '核心锚点'}
+                        </span>
+                        {node.market && (
+                          <span className="tabular-nums flex items-center gap-2 whitespace-nowrap">
+                            <span>
+                              市值 {node.market.total_mv !== null ? `${Math.round(node.market.total_mv)}亿` : '—'}
+                            </span>
+                            <span className={`font-semibold ${pctClass}`}>
+                              {pct !== null && pct !== undefined
+                                ? `${pct > 0 ? '+' : ''}${pct.toFixed(2)}%`
+                                : '—'}
+                            </span>
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })
               )}
             </div>
           )}

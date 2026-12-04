@@ -112,29 +112,29 @@ export function CoreAnchorNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
   const lod = getZoomLod(zoom);
   const { entity, isSelected, isDimmed } = data;
   const isMacro = lod === 'macro';
-  const scale = getAdaptiveTextScale(zoom, 0.52, 0.86, 1.38);
+  const scale = getAdaptiveTextScale(zoom, 0.52, 0.9, 1.4);
 
   const macroTitlePx = computeAutoFitFontSize(entity.name, {
-    basePx: 20,
+    basePx: 21,
     zoom,
-    availableWidthPx: 212,
+    availableWidthPx: 240,
     minPx: 16,
-    maxPx: 26,
+    maxPx: 27,
   });
   const stdTitlePx = computeAutoFitFontSize(entity.name, {
-    basePx: 17,
+    basePx: 18,
     zoom,
-    availableWidthPx: 212,
-    minPx: 14,
-    maxPx: 20,
+    availableWidthPx: 240,
+    minPx: 15,
+    maxPx: 21,
   });
   const subtitleText = 'AI 算力芯片 · 超节点 · CANN 生态';
   const subtitlePx = computeAutoFitFontSize(subtitleText, {
-    basePx: 11,
+    basePx: 12,
     zoom,
-    availableWidthPx: 212,
-    minPx: 9.5,
-    maxPx: 12,
+    availableWidthPx: 240,
+    minPx: 12,
+    maxPx: 13.5,
   });
 
   return (
@@ -146,7 +146,7 @@ export function CoreAnchorNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
         transition: 'opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms ease, box-shadow 180ms ease',
       }}
       className={[
-        'relative flex h-[114px] w-[248px] cursor-pointer flex-col overflow-hidden rounded-[14px] bg-[#0F172A] px-4 py-3.5 text-white',
+        'relative flex min-h-[126px] w-[276px] cursor-pointer flex-col rounded-[14px] bg-[#0F172A] px-4 py-3.5 text-white',
         isMacro ? 'items-center justify-center text-center' : 'justify-between',
         isSelected
           ? 'ring-2 ring-blue-500 ring-offset-2 ring-offset-[#F7F8FA] shadow-anchor'
@@ -154,13 +154,15 @@ export function CoreAnchorNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
         isDimmed ? 'opacity-25' : 'opacity-100',
       ].join(' ')}
     >
-      <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-blue-500/20 blur-2xl" />
+      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[14px]">
+        <div className="absolute -right-8 -top-8 h-24 w-24 rounded-full bg-blue-500/20 blur-2xl" />
+      </div>
       <AllHandles />
 
       {isMacro ? (
         <>
           <div
-            style={{ fontSize: `${clamp(11 * scale, 10, 14).toFixed(1)}px` }}
+            style={{ fontSize: `${clamp(12 * scale, 12, 15).toFixed(1)}px` }}
             className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-blue-500/25 px-2.5 py-0.5 font-semibold text-blue-200"
           >
             <Cpu className="h-3.5 w-3.5 shrink-0" />
@@ -178,8 +180,8 @@ export function CoreAnchorNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
         <>
           <div className="flex items-center justify-between">
             <span
-              style={{ fontSize: `${clamp(10 * scale, 9.5, 11.5).toFixed(1)}px` }}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-blue-500/20 px-2 py-0.5 font-semibold tracking-wide text-blue-200"
+              style={{ fontSize: `${clamp(12 * scale, 12, 13).toFixed(1)}px` }}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-blue-500/20 px-2.5 py-0.5 font-semibold tracking-wide text-blue-200"
             >
               <Cpu className="h-3 w-3 shrink-0" />
               核心锚点 · Ascend
@@ -222,10 +224,11 @@ export function StockEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
   const isMacro = lod === 'macro';
   const isDetail = lod === 'detail';
 
-  const scale = getAdaptiveTextScale(zoom, 0.5, 0.86, 1.38);
+  const scale = getAdaptiveTextScale(zoom, 0.5, 0.9, 1.4);
 
-  // Card dimensions match graphLayout.ts exactly: width 230px, inner width ~204px
-  const heightClass = isLeader ? 'h-[106px]' : isElastic ? 'h-[90px]' : 'h-[98px]';
+  // Dimensions match graphLayout.ts (width 264px -> 238px inner usable width)
+  // Native >= 12px typography so Chinese Windows Chrome/Edge min-font-size never breaks layout
+  const minHeightClass = isLeader ? 'min-h-[122px]' : isElastic ? 'min-h-[106px]' : 'min-h-[114px]';
   const surfaceClass = isLeader
     ? 'bg-gradient-to-b from-white to-[#F8FAFF]'
     : isElastic
@@ -244,38 +247,34 @@ export function StockEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
           ? 'border border-slate-200/80 shadow-xs hover:-translate-y-[1px] hover:border-slate-300 hover:bg-white'
           : 'border border-slate-200/95 shadow-card hover:-translate-y-[1px] hover:border-slate-300 hover:shadow-cardHover';
 
-  // Auto-fitted zoom-adaptive font sizes guaranteeing zero ellipsis across all text slots
   const macroNamePx = computeAutoFitFontSize(entity.name, {
-    basePx: isLeader ? 17.5 : isElastic ? 15 : 16.5,
+    basePx: isLeader ? 19 : isElastic ? 16.5 : 17.5,
     zoom,
-    availableWidthPx: isLeader ? 142 : 200,
-    minPx: 12,
-    maxPx: 22,
+    availableWidthPx: isLeader ? 170 : 230,
+    minPx: 13,
+    maxPx: 24,
   });
-  const macroMetaPx = clamp(11.5 * scale, 10.5, 14.5);
+  const macroMetaPx = clamp(12.5 * scale, 12, 15.5);
 
   const stdNamePx = computeAutoFitFontSize(entity.name, {
-    basePx: isLeader ? 14.5 : isElastic ? 13.5 : 14,
+    basePx: isLeader ? 15.5 : isElastic ? 14.5 : 15,
     zoom,
-    availableWidthPx: isLeader ? 102 : 148,
-    minPx: 11,
-    maxPx: 16.5,
+    availableWidthPx: isLeader ? 126 : 176,
+    minPx: 12.5,
+    maxPx: 17.5,
   });
-  const codePx = clamp(11 * scale, 10, 12.2);
-  const metaPx = clamp(10 * scale, 9.5, 11.5);
-  const footerPx = clamp(10.5 * scale, 9.5, 11.8);
-
+  const metaPx = clamp(12 * scale, 12, 13.2);
   const detailProductText = entity.primary_product ?? '';
   const detailProductPx = detailProductText
     ? computeAutoFitFontSize(detailProductText, {
-        basePx: 10.5,
+        basePx: 12,
         zoom,
-        availableWidthPx: 186,
+        availableWidthPx: 218,
         maxLines: 2,
-        minPx: 8.5,
-        maxPx: 11.2,
+        minPx: 12,
+        maxPx: 12.5,
       })
-    : 10;
+    : 12;
 
   return (
     <div
@@ -287,42 +286,36 @@ export function StockEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
         transition: 'opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease',
       }}
       className={[
-        'group relative flex w-[230px] cursor-pointer flex-col overflow-hidden rounded-[10px] pl-3.5 pr-3',
-        isMacro
-          ? 'justify-center py-2'
-          : isLeader
-            ? 'justify-between pb-2 pt-2.5'
-            : isElastic
-              ? 'justify-between py-2'
-              : 'justify-between py-2.5',
-        heightClass,
+        'group relative flex w-[264px] cursor-pointer flex-col rounded-[10px] pl-3.5 pr-3',
+        isMacro ? 'justify-center py-2.5' : 'justify-between py-2.5',
+        minHeightClass,
         surfaceClass,
         borderShadowClass,
         isDimmed ? 'opacity-[0.16]' : 'opacity-100',
       ].join(' ')}
     >
-      {/* Top crown gradient accent line for CORE_LEADER */}
-      {isLeader && (
+      {/* Decorative accent lines clipped inside their own rounded overlay so content is never clipped */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[9px]">
+        {isLeader && (
+          <div
+            className={`absolute left-0 right-0 top-0 bg-gradient-to-r from-blue-600 via-indigo-500 to-amber-400 ${
+              isMacro ? 'h-[3.5px]' : 'h-[2.5px]'
+            }`}
+          />
+        )}
         <div
-          className={`pointer-events-none absolute left-0 right-0 top-0 bg-gradient-to-r from-blue-600 via-indigo-500 to-amber-400 ${
-            isMacro ? 'h-[3.5px]' : 'h-[2.5px]'
-          }`}
+          style={{ backgroundColor: tier.accentBar }}
+          className={`absolute bottom-1.5 left-0 ${isLeader ? 'top-2' : 'top-1.5'} ${
+            isMacro ? 'w-[4px]' : 'w-[3px]'
+          } rounded-r-full`}
         />
-      )}
-
-      {/* Left semantic tier accent bar */}
-      <div
-        style={{ backgroundColor: tier.accentBar }}
-        className={`absolute bottom-1.5 left-0 ${isLeader ? 'top-2' : 'top-1.5'} ${
-          isMacro ? 'w-[4px]' : 'w-[3px]'
-        } rounded-r-full`}
-      />
+      </div>
 
       <AllHandles />
 
       {/* MACRO LOD: Zoom-adaptive high-contrast landmark typography */}
       {isMacro ? (
-        <div className="flex flex-col items-start justify-center gap-1.5">
+        <div className="flex flex-col items-start justify-center gap-2">
           <div className="flex w-full items-center justify-between gap-2">
             <span
               data-adaptive-text="true"
@@ -339,7 +332,7 @@ export function StockEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
             </span>
             {isLeader && (
               <span
-                style={{ fontSize: `${clamp(10.5 * scale, 10, 12.5).toFixed(1)}px` }}
+                style={{ fontSize: `${clamp(12 * scale, 12, 14).toFixed(1)}px` }}
                 className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 font-bold text-amber-800"
               >
                 <Crown className="h-3 w-3 shrink-0 text-amber-500" />
@@ -373,16 +366,13 @@ export function StockEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
                 {entity.name}
               </span>
               {isLeader && (
-                <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-amber-200/90 bg-amber-50 px-1.5 py-[1px] text-[9px] font-semibold text-amber-800">
-                  <Crown className="h-2.5 w-2.5 shrink-0 text-amber-500" />
+                <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-amber-200/90 bg-amber-50 px-1.5 py-[1px] text-[12px] font-semibold leading-none text-amber-800">
+                  <Crown className="h-3 w-3 shrink-0 text-amber-500" />
                   核心
                 </span>
               )}
             </div>
-            <span
-              style={{ fontSize: `${codePx.toFixed(1)}px` }}
-              className="tabular-nums shrink-0 whitespace-nowrap font-medium text-ink-muted"
-            >
+            <span className="tabular-nums shrink-0 whitespace-nowrap text-[12px] font-medium text-ink-muted">
               {entity.stock_code}
             </span>
           </div>
@@ -401,14 +391,14 @@ export function StockEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
             <div className="flex shrink-0 items-center gap-1.5">
               <span
                 style={{ fontSize: `${metaPx.toFixed(1)}px` }}
-                className={`whitespace-nowrap rounded-full px-1.5 py-[1px] font-semibold ${tier.pillClass}`}
+                className={`whitespace-nowrap rounded-full px-2 py-[1px] font-semibold leading-tight ${tier.pillClass}`}
               >
                 {tier.label}
               </span>
               <span
                 title={cred.title}
                 style={{ backgroundColor: cred.color }}
-                className="h-1.5 w-1.5 shrink-0 rounded-full"
+                className="h-2 w-2 shrink-0 rounded-full"
               />
             </div>
           </div>
@@ -419,20 +409,20 @@ export function StockEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
               data-detail-product="true"
               data-adaptive-text="true"
               title={`主供产品：${detailProductText}${entity.moat_tags[0] ? ` · 壁垒：${entity.moat_tags[0]}` : ''}`}
-              className="flex items-start gap-1 border-t border-blue-100/80 pt-1 font-medium text-blue-700"
+              className="flex items-start gap-1.5 border-t border-blue-100/80 pt-1.5 font-medium text-blue-700"
             >
-              <Package className="mt-[2px] h-2.5 w-2.5 shrink-0 text-blue-500" />
+              <Package className="mt-[2px] h-3 w-3 shrink-0 text-blue-500" />
               <span
                 style={{ fontSize: `${detailProductPx}px` }}
-                className="break-words leading-[1.22]"
+                className="break-words leading-[1.3]"
               >
                 {detailProductText}
               </span>
             </div>
           ) : (
             <div
-              style={{ fontSize: `${footerPx.toFixed(1)}px` }}
-              className="flex items-center justify-between border-t border-slate-100 pt-1"
+              style={{ fontSize: `${metaPx.toFixed(1)}px` }}
+              className="flex items-center justify-between border-t border-slate-100 pt-1.5"
             >
               {entity.market ? (
                 <>
@@ -440,7 +430,7 @@ export function StockEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
                     市值 {formatMarketCap(entity.market.total_mv)}
                   </span>
                   <span
-                    className={`tabular-nums whitespace-nowrap rounded px-1.5 py-[1px] font-semibold ${pct.className}`}
+                    className={`tabular-nums whitespace-nowrap rounded px-1.5 py-[1px] font-semibold leading-tight ${pct.className}`}
                   >
                     {pct.text}
                   </span>
@@ -448,7 +438,7 @@ export function StockEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
               ) : (
                 <>
                   <span className="inline-flex items-center gap-1 whitespace-nowrap text-ink-muted">
-                    <ShieldCheck className="h-3 w-3 shrink-0 text-emerald-600/80" />
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600/80" />
                     {entity.products_count} 产品 · {entity.evidences_count} 证据
                   </span>
                   <span className="tabular-nums whitespace-nowrap rounded bg-slate-100/80 px-1.5 py-[1px] font-medium text-slate-400">
@@ -471,20 +461,20 @@ export function RelayEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
   const isMacro = lod === 'macro';
 
   const namePx = computeAutoFitFontSize(entity.name, {
-    basePx: isMacro ? 15.5 : 13.5,
+    basePx: isMacro ? 17 : 15,
     zoom,
-    availableWidthPx: isMacro ? 142 : 122,
-    minPx: 11,
-    maxPx: 19,
+    availableWidthPx: isMacro ? 168 : 136,
+    minPx: 13,
+    maxPx: 21,
   });
   const subText = `${entity.industry ?? '生态中继实体'} · 领先级整机伙伴`;
   const subPx = computeAutoFitFontSize(subText, {
-    basePx: 11,
+    basePx: 12,
     zoom,
-    availableWidthPx: 202,
+    availableWidthPx: 236,
     maxLines: 2,
-    minPx: 9,
-    maxPx: 11.5,
+    minPx: 12,
+    maxPx: 13,
   });
 
   return (
@@ -496,7 +486,7 @@ export function RelayEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
         transition: 'opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms ease, border-color 180ms ease',
       }}
       className={[
-        'relative flex h-[78px] w-[230px] cursor-pointer flex-col rounded-[10px] border-[1.5px] border-dashed bg-[#F1F5F9] px-3 py-2',
+        'relative flex min-h-[92px] w-[264px] cursor-pointer flex-col rounded-[10px] border-[1.5px] border-dashed bg-[#F1F5F9] px-3.5 py-2.5',
         isMacro ? 'justify-center' : 'justify-between',
         isSelected
           ? 'border-blue-600 bg-blue-50/70 shadow-cardSelected'
@@ -516,8 +506,8 @@ export function RelayEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
         >
           {entity.name}
         </span>
-        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
-          <GitBranch className="h-2.5 w-2.5 shrink-0" />
+        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded bg-slate-200/80 px-1.5 py-0.5 text-[12px] font-medium leading-none text-slate-600">
+          <GitBranch className="h-3 w-3 shrink-0" />
           {isMacro ? '中继' : '非上市中继'}
         </span>
       </div>

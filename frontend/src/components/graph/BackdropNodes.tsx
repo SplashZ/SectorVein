@@ -57,17 +57,17 @@ function useQuantizedZoom(): number {
 export function BandBackdropNode({ data }: NodeProps<Node<BandBackdropData>>) {
   const zoom = useQuantizedZoom();
   const palette = BAND_STYLES[data.layerCode] ?? BAND_STYLES.midstream;
-  const scale = getAdaptiveTextScale(zoom, 0.6, 0.88, 1.48);
+  const scale = getAdaptiveTextScale(zoom, 0.6, 0.92, 1.5);
 
   const titlePx = computeAutoFitFontSize(data.title, {
-    basePx: 13.5,
+    basePx: 14.5,
     zoom,
-    availableWidthPx: Math.max(data.width - 260, 260),
-    minPx: 12,
-    maxPx: 20,
+    availableWidthPx: Math.max(data.width - 280, 280),
+    minPx: 13,
+    maxPx: 22,
     exponent: 0.6,
   });
-  const pillPx = clamp(11 * scale, 10, 14);
+  const pillPx = clamp(12 * scale, 12, 15);
 
   return (
     <div
@@ -95,7 +95,7 @@ export function BandBackdropNode({ data }: NodeProps<Node<BandBackdropData>>) {
               color: palette.titleColor,
               fontSize: `${pillPx.toFixed(1)}px`,
             }}
-            className="tabular-nums whitespace-nowrap rounded-full px-2 py-0.5 font-semibold"
+            className="tabular-nums whitespace-nowrap rounded-full px-2.5 py-0.5 font-semibold"
           >
             共 {data.count} 节点
           </span>
@@ -103,10 +103,10 @@ export function BandBackdropNode({ data }: NodeProps<Node<BandBackdropData>>) {
 
         {data.coreCount > 0 && (
           <span
-            style={{ fontSize: `${clamp(10.5 * scale, 10, 13.5).toFixed(1)}px` }}
-            className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-amber-200/90 bg-amber-50/90 px-2 py-0.5 font-semibold text-amber-800"
+            style={{ fontSize: `${clamp(12 * scale, 12, 14.5).toFixed(1)}px` }}
+            className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-amber-200/90 bg-amber-50/90 px-2.5 py-0.5 font-semibold text-amber-800"
           >
-            <Crown className="h-3 w-3 shrink-0 text-amber-500" />
+            <Crown className="h-3.5 w-3.5 shrink-0 text-amber-500" />
             核心龙头 {data.coreCount} 家
           </span>
         )}
@@ -118,18 +118,18 @@ export function BandBackdropNode({ data }: NodeProps<Node<BandBackdropData>>) {
 export function SegmentBackdropNode({ data }: NodeProps<Node<SegmentBackdropData>>) {
   const zoom = useQuantizedZoom();
   const canToggle = data.totalCount > 3;
-  const scale = getAdaptiveTextScale(zoom, 0.52, 0.88, 1.38);
+  const scale = getAdaptiveTextScale(zoom, 0.52, 0.92, 1.4);
 
-  // Reserve space for padding (24px), count pill (~34px), zoom icon (~16px), gap (8px)
+  // Width is 288px (264px card + 24px pad); reserve ~78px for count pill + zoom icon + padding
   const titlePx = computeAutoFitFontSize(data.title, {
-    basePx: 11.8,
+    basePx: 13,
     zoom,
-    availableWidthPx: Math.max(data.width - 78, 120),
-    minPx: 9.5,
-    maxPx: 15.5,
+    availableWidthPx: Math.max(data.width - 82, 160),
+    minPx: 12,
+    maxPx: 17,
     exponent: 0.52,
   });
-  const countPx = clamp(10.5 * scale, 9.5, 13);
+  const countPx = clamp(12 * scale, 12, 14);
 
   return (
     <div
@@ -148,7 +148,7 @@ export function SegmentBackdropNode({ data }: NodeProps<Node<SegmentBackdropData
           e.stopPropagation();
           data.onFocusSegment?.(data.segmentKey);
         }}
-        className="pointer-events-auto nodrag nopan group flex w-full items-center justify-between gap-1.5 rounded-md px-0.5 py-0.5 text-left transition hover:bg-blue-50/70"
+        className="pointer-events-auto nodrag nopan group flex w-full items-center justify-between gap-2 rounded-md px-0.5 py-0.5 text-left transition hover:bg-blue-50/70"
       >
         <span className="flex items-center gap-1 font-semibold tracking-wide text-slate-700 transition-colors group-hover:text-blue-700">
           <span
@@ -158,7 +158,7 @@ export function SegmentBackdropNode({ data }: NodeProps<Node<SegmentBackdropData
           >
             {data.title}
           </span>
-          <ZoomIn className="h-3 w-3 shrink-0 text-blue-500 opacity-0 transition group-hover:opacity-100" />
+          <ZoomIn className="h-3.5 w-3.5 shrink-0 text-blue-500 opacity-0 transition group-hover:opacity-100" />
         </span>
         <span
           style={{ fontSize: `${countPx.toFixed(1)}px` }}
@@ -176,17 +176,17 @@ export function SegmentBackdropNode({ data }: NodeProps<Node<SegmentBackdropData
               e.stopPropagation();
               data.onToggleExpand?.(data.segmentKey);
             }}
-            style={{ fontSize: `${clamp(10.5 * scale, 9.5, 12.5).toFixed(1)}px` }}
+            style={{ fontSize: `${clamp(12 * scale, 12, 13.5).toFixed(1)}px` }}
             className="nodrag nopan inline-flex h-6 w-full items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-slate-200/90 bg-white/95 font-medium text-ink-secondary shadow-xs transition hover:border-blue-300 hover:text-blue-700"
           >
             {data.isExpanded ? (
               <>
-                <ChevronUp className="h-3 w-3 shrink-0" />
+                <ChevronUp className="h-3.5 w-3.5 shrink-0" />
                 收起至 Top 3
               </>
             ) : (
               <>
-                <ChevronDown className="h-3 w-3 shrink-0" />
+                <ChevronDown className="h-3.5 w-3.5 shrink-0" />
                 展开其余 +{data.hiddenCount} 家
               </>
             )}

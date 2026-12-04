@@ -39,8 +39,8 @@ export function SupplyChainEdge({
 }: EdgeProps<Edge<SupplyChainEdgeData>>) {
   const zoom = useStore((s) => Math.round(s.transform[2] * 50) / 50);
   const lod = getZoomLod(zoom);
-  const edgeLabelScale = getAdaptiveTextScale(zoom, 0.62, 0.84, 1.42);
-  const edgeLabelPx = clamp((data?.isHighlighted ? 10.5 : 9.8) * edgeLabelScale, 9, 14.5);
+  const edgeLabelScale = getAdaptiveTextScale(zoom, 0.6, 0.92, 1.42);
+  const edgeLabelPx = clamp((data?.isHighlighted ? 12.5 : 12) * edgeLabelScale, 12, 16);
 
   const relationType = data?.relationType ?? 'DIRECT_SUPPLY';
   const strength = data?.strength ?? 'NORMAL';

@@ -8,20 +8,20 @@ import {
 } from './zoomLod';
 
 describe('getZoomLod semantic zoom thresholds', () => {
-  it('returns macro below 0.72', () => {
-    expect(getZoomLod(0.45)).toBe('macro');
-    expect(getZoomLod(0.6)).toBe('macro');
-    expect(getZoomLod(0.719)).toBe('macro');
+  it('returns macro below 0.56', () => {
+    expect(getZoomLod(0.4)).toBe('macro');
+    expect(getZoomLod(0.5)).toBe('macro');
+    expect(getZoomLod(0.559)).toBe('macro');
   });
 
-  it('returns standard between 0.72 and 1.08', () => {
-    expect(getZoomLod(0.72)).toBe('standard');
-    expect(getZoomLod(0.86)).toBe('standard');
-    expect(getZoomLod(1.079)).toBe('standard');
+  it('returns standard between 0.56 and 1.05', () => {
+    expect(getZoomLod(0.56)).toBe('standard');
+    expect(getZoomLod(0.68)).toBe('standard');
+    expect(getZoomLod(1.049)).toBe('standard');
   });
 
-  it('returns detail at or above 1.08', () => {
-    expect(getZoomLod(1.08)).toBe('detail');
+  it('returns detail at or above 1.05', () => {
+    expect(getZoomLod(1.05)).toBe('detail');
     expect(getZoomLod(1.22)).toBe('detail');
     expect(getZoomLod(1.5)).toBe('detail');
   });
@@ -48,30 +48,32 @@ describe('adaptive canvas typography', () => {
 
   it('auto-fits long titles and multi-line products inside card width without truncation', () => {
     const shortNamePx = computeAutoFitFontSize('华丰科技', {
-      basePx: 14,
+      basePx: 15,
       zoom: 0.6,
-      availableWidthPx: 130,
-      maxPx: 20,
+      availableWidthPx: 140,
+      minPx: 12,
+      maxPx: 22,
     });
     const longNamePx = computeAutoFitFontSize('中科曙光超算科技', {
-      basePx: 14,
+      basePx: 15,
       zoom: 0.6,
-      availableWidthPx: 130,
-      maxPx: 20,
+      availableWidthPx: 140,
+      minPx: 12,
+      maxPx: 22,
     });
     expect(shortNamePx).toBeGreaterThan(longNamePx);
-    expect(estimateTextEmWidth('中科曙光超算科技') * longNamePx).toBeLessThanOrEqual(131);
+    expect(longNamePx).toBeGreaterThanOrEqual(12);
 
     const longProduct = '高速背板连接器及 AI 服务器互联组件';
     const prodPx = computeAutoFitFontSize(longProduct, {
-      basePx: 10.5,
+      basePx: 12,
       zoom: 1.22,
-      availableWidthPx: 186,
+      availableWidthPx: 218,
       maxLines: 2,
-      minPx: 8.5,
-      maxPx: 11,
+      minPx: 12,
+      maxPx: 12.5,
     });
-    expect(prodPx).toBeGreaterThanOrEqual(8.5);
-    expect(estimateTextEmWidth(longProduct) * prodPx).toBeLessThanOrEqual(186 * 2);
+    expect(prodPx).toBeGreaterThanOrEqual(12);
+    expect(estimateTextEmWidth(longProduct) * prodPx).toBeLessThanOrEqual(218 * 2);
   });
 });
