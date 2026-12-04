@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Crown, Database, Layers, Maximize2, RefreshCw, Search, Sparkles, X } from 'lucide-react';
+import { Crown, Database, Layers, Maximize2, Plus, RefreshCw, Search, Sparkles, X } from 'lucide-react';
 import type { GraphNodeData, QuickFilter, ThemeSummary } from '../../types/graph';
 import { searchEntities } from '../../utils/searchMatch';
 
@@ -12,6 +12,7 @@ interface TopToolbarProps {
   onFilterChange: (filter: QuickFilter) => void;
   onSelectNode: (entityId: number) => void;
   onResetView: () => void;
+  onOpenAddEntity: () => void;
   onSyncMarket: () => void;
   onSyncFinancials: () => void;
 }
@@ -32,6 +33,7 @@ export function TopToolbar({
   onFilterChange,
   onSelectNode,
   onResetView,
+  onOpenAddEntity,
   onSyncMarket,
   onSyncFinancials,
 }: TopToolbarProps) {
@@ -222,19 +224,29 @@ export function TopToolbar({
         </div>
       </div>
 
-      {/* Right: Sync Controls, Legend & Reset View */}
-      <div className="flex items-center gap-2">
-        <div className="flex items-center rounded-lg border border-slate-200 bg-white p-0.5">
+      {/* Right: Quick Add, Sync Controls, Legend & Reset View */}
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          data-testid="open-add-entity-btn"
+          onClick={onOpenAddEntity}
+          className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#0F172A] px-2.5 text-[12px] font-medium text-white shadow-xs transition hover:bg-slate-800"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          新增标的
+        </button>
+
+        <div className="flex shrink-0 items-center rounded-lg border border-slate-200 bg-white p-0.5">
           <button
             type="button"
             data-testid="sync-market-btn"
             disabled={isSyncingMarket}
             onClick={onSyncMarket}
             title="同步全链 A 股最新行情与估值（支持多源自动降级）"
-            className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium text-ink-secondary transition hover:bg-slate-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md px-2 text-[11px] font-medium text-ink-secondary transition hover:bg-slate-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             <RefreshCw className={`h-3 w-3 text-blue-600 ${isSyncingMarket ? 'animate-spin' : ''}`} />
-            {isSyncingMarket ? '行情同步中' : '同步行情'}
+            {isSyncingMarket ? '同步中' : '行情'}
           </button>
           <span className="h-3.5 w-px bg-slate-200" />
           <button
@@ -243,10 +255,10 @@ export function TopToolbar({
             disabled={isSyncingFinancials}
             onClick={onSyncFinancials}
             title="同步全链 A 股近 4 季度及近 3 年度财报（保护人工锁定记录）"
-            className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium text-ink-secondary transition hover:bg-slate-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md px-2 text-[11px] font-medium text-ink-secondary transition hover:bg-slate-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             <Database className={`h-3 w-3 text-emerald-600 ${isSyncingFinancials ? 'animate-pulse' : ''}`} />
-            {isSyncingFinancials ? '财报同步中' : '同步财报'}
+            {isSyncingFinancials ? '同步中' : '财报'}
           </button>
         </div>
 

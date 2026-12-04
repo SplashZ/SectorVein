@@ -13,13 +13,14 @@ from sqlalchemy.orm import Session
 from .config import enable_scheduler
 from .database import SessionLocal, get_db, init_db
 from .models import Entity, Theme
+from .routers import mutations as mutations_router
 from .routers import sync as sync_router
 from .routers import themes as themes_router
 from .schemas import HealthOut
 from .seed_loader import DEFAULT_SEED_PATH, load_seed_file
 from .services.sync_service import sync_market_snapshots
 
-APP_VERSION = "0.2.0-m2"
+APP_VERSION = "0.3.0-m3"
 logger = logging.getLogger(__name__)
 
 
@@ -93,6 +94,7 @@ def create_app() -> FastAPI:
 
     app.include_router(themes_router.router)
     app.include_router(sync_router.router)
+    app.include_router(mutations_router.router)
     return app
 
 

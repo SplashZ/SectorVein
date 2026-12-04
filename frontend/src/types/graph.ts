@@ -93,6 +93,7 @@ export interface ResearchEvidence {
 }
 
 export interface NeighborEntity {
+  relation_id: number;
   entity_id: number;
   name: string;
   stock_code: string | null;
@@ -164,4 +165,86 @@ export interface SyncLog {
 export interface SyncStatus {
   market: SyncLog | null;
   financials: SyncLog | null;
+}
+
+export interface StockLookupResult {
+  stock_code: string;
+  name: string | null;
+  industry: string | null;
+  already_in_db: boolean;
+  existing_entity_id: number | null;
+  market: MarketSnapshot | null;
+}
+
+export interface SuppliedProductInput {
+  product_name: string;
+  target_customer: string;
+  market_share: string;
+  description: string;
+}
+
+export interface ResearchEvidenceInput {
+  source_type: string;
+  title: string;
+  url?: string | null;
+  excerpt: string;
+  published_date?: string | null;
+}
+
+export interface EntityCreatePayload {
+  entity_type: 'A_SHARE' | 'UNLISTED';
+  stock_code?: string | null;
+  name?: string | null;
+  industry?: string | null;
+  layer_code: 'upstream' | 'midstream' | 'downstream';
+  sub_segment: string;
+  relation_tier: 'DIRECT' | 'INDIRECT' | 'EQUITY';
+  status_tier: StatusTier;
+  credibility: Credibility;
+  moat_tags: string[];
+  tech_barrier_md: string;
+  revenue_exposure: string;
+  products: SuppliedProductInput[];
+  evidences: ResearchEvidenceInput[];
+  initial_relation_type?: RelationType | null;
+  initial_edge_label?: string | null;
+  initial_target_entity_id?: number | null;
+  auto_sync_market?: boolean;
+}
+
+export interface EntityUpdatePayload {
+  name?: string;
+  industry?: string | null;
+  layer_code?: 'upstream' | 'midstream' | 'downstream';
+  sub_segment?: string;
+  relation_tier?: RelationTier;
+  status_tier?: StatusTier;
+  credibility?: Credibility;
+  moat_tags?: string[];
+  tech_barrier_md?: string;
+  revenue_exposure?: string;
+  products?: SuppliedProductInput[];
+  evidences?: ResearchEvidenceInput[];
+}
+
+export interface RelationCreatePayload {
+  source_entity_id: number;
+  target_entity_id: number;
+  relation_type: RelationType;
+  edge_label: string;
+  strength: 'CORE' | 'NORMAL';
+}
+
+export interface FinancialOverridePayload {
+  report_period: string;
+  period_type: 'QUARTER' | 'ANNUAL';
+  revenue?: number | null;
+  revenue_yoy?: number | null;
+  net_profit?: number | null;
+  net_profit_yoy?: number | null;
+  gross_margin?: number | null;
+  net_margin?: number | null;
+  rd_ratio?: number | null;
+  roe?: number | null;
+  manual_override: boolean;
 }

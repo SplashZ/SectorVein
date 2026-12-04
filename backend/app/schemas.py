@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class _Schema(BaseModel):
@@ -123,6 +124,7 @@ class ThemeGraphOut(_Schema):
 
 
 class NeighborEntityOut(_Schema):
+    relation_id: int
     entity_id: int
     name: str
     stock_code: str | None = None
@@ -182,3 +184,128 @@ class SyncLogOut(_Schema):
 class SyncStatusOut(_Schema):
     market: SyncLogOut | None = None
     financials: SyncLogOut | None = None
+
+
+# ── M3 Write & Maintenance Contracts ────────────────────────────────────────
+
+
+class SuppliedProductIn(BaseModel):
+    product_name: str = Field(..., min_length=1, max_length=160)
+    target_customer: str = Field(default="", max_length=160)
+    market_share: str = Field(default="", max_length=160)
+    description: str = Field(default="")
+
+
+class ResearchEvidenceIn(BaseModel):
+    source_type: Literal[
+        "OFFICIAL_PARTNER",
+        "ANNOUNCEMENT",
+        "HUDONGYI",
+        "REPORT",
+        "JYS_CHAIN",
+        "INTERVIEW",
+    ] = "ANNOUNCEMENT"
+    title: str = Field(..., min_length=1, max_length=240)
+    url: str | None = Field(default=None, max_length=500)
+    excerpt: str = Field(default="")
+    published_date: str | None = Field(default=None, max_length=20)
+
+
+class EntityCreateIn(BaseModel):
+    entity_type: Literal["A_SHARE", "UNLISTED"] = "A_SHARE"
+    stock_code: str | None = Field(default=None, max_length=16)
+    name: str | None = Field(default=None, max_length=120)
+    industry: str | None = Field(default=None, max_length=120)
+    layer_code: Literal["upstream", "midstream", "downstream"] = "upstream"
+    sub_segment: str = Field(..., min_length=1, max_length=80)
+    relation_tier: Literal["DIRECT", "INDIRECT", "EQUITY"] = "DIRECT"
+    status_tier: Literal["CORE_LEADER", "KEY_PLAYER", "ELASTIC"] = "KEY_PLAYER"
+    credibility: Literal["CONFIRMED", "HIGH", "UNVERIFIED"] = "HIGH"
+    moat_tags: list[str] = Field(default_factory=list)
+    tech_barrier_md: str = Field(default="")
+    revenue_exposure: str = Field(default="")
+    products: list[SuppliedProductIn] = Field(default_factory=list)
+    evidences: list[ResearchEvidenceIn] = Field(default_factory=list)
+    initial_relation_type: Literal["DIRECT_SUPPLY", "INDIRECT_SUPPLY", "EQUITY", "ECOSYSTEM"] | None = None
+    initial_edge_label: str | None = Field(default=None, max_length=120)
+    initial_target_entity_id: int | None = None
+    auto_sync_market: bool = True
+
+
+class EntityUpdateIn(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    industry: str | None = Field(default=None, max_length=120)
+    layer_code: Literal["upstream", "midstream", "downstream"] | None = None
+    sub_segment: str | None = Field(default=None, min_length=1, max_length=80)
+    relation_tier: Literal["CORE", "DIRECT", "INDIRECT", "EQUITY"] | None = None
+    status_tier: Literal["CORE_LEADER", "KEY_PLAYER", "ELASTIC"] | None = None
+    credibility: Literal["CONFIRMED", "HIGH", "UNVERIFIED"] | None = None
+    moat_tags: list[str] | None = None
+    tech_barrier_md: str | None = None
+    revenue_exposure: str | None = None
+    products: list[SuppliedProductIn] | None = None
+    evidences: list[ResearchEvidenceIn] | None = None
+
+
+class RelationCreateIn(BaseModel):
+    source_entity_id: int
+    target_entity_id: int
+    relation_type: Literal["DIRECT_SUPPLY", "INDIRECT_SUPPLY", "EQUITY", "ECOSYSTEM"] = "DIRECT_SUPPLY"
+    edge_label: str = Field(default="", max_length=120)
+    strength: Literal["CORE", "NORMAL"] = "NORMAL"
+
+
+class FinancialOverrideIn(BaseModel):
+    report_period: str = Field(..., min_length=4, max_length=20)
+    period_type: Literal["QUARTER", "ANNUAL"]
+    revenue: float | None = None
+    revenue_yoy: float | None = None
+    net_profit: float | None = None
+    net_profit_yoy: float | None = None
+    gross_margin: float | None = None
+    net_margin: float | None = None
+    rd_ratio: float | None = None
+    roe: float | None = None
+    manual_override: bool = True
+
+
+class StockLookupOut(_Schema):
+    stock_code: str
+    name: str | None = None
+    industry: str | None = None
+    already_in_db: bool = False
+    existing_entity_id: int | None = None
+    market: MarketSnapshotOut | None = None
+
+
+class JysImportRequest(BaseModel):
+    mode: Literal["preview", "commit"] = "preview"
+    json_path: str | None = None
+    keyword: str | None = None
+    raw_payload: dict[str, Any] | None = None
+    exclude_fake: bool = True
+    skip_non_a_share: bool = False
+
+
+class JysCandidateOut(_Schema):
+    entity_type: str
+    stock_code: str | None = None
+    name: str
+    layer_code: str
+    sub_segment: str
+    credibility: str
+    jys_logic: str
+    exaggerated_count: int = 0
+    fake_count: int = 0
+    already_in_theme: bool = False
+
+
+class JysImportOut(_Schema):
+    mode: str
+    total_parsed: int
+    filtered_fake_count: int
+    skipped_non_a_share_count: int
+    downgraded_unverified_count: int
+    committed_count: int = 0
+    candidates: list[JysCandidateOut]
+    message: str

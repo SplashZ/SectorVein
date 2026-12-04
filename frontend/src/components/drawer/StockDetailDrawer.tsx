@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight,
   Award,
@@ -9,14 +9,34 @@ import {
   Crown,
   ExternalLink,
   GitBranch,
+  Link2,
+  Lock,
   Package,
+  Pencil,
+  Plus,
   RefreshCw,
   ShieldCheck,
   Sparkles,
+  Trash2,
   X,
 } from 'lucide-react';
-import { fetchEntityDetail } from '../../api/client';
-import type { Credibility, GraphNodeData, RelationTier, StatusTier } from '../../types/graph';
+import {
+  createThemeRelation,
+  deleteThemeEntity,
+  deleteThemeRelation,
+  fetchEntityDetail,
+  updateThemeEntity,
+  upsertManualFinancial,
+} from '../../api/client';
+import type {
+  Credibility,
+  EntityUpdatePayload,
+  FinancialOverridePayload,
+  GraphNodeData,
+  RelationTier,
+  RelationType,
+  StatusTier,
+} from '../../types/graph';
 import {
   formatMultiple,
   formatPercent,
@@ -25,7 +45,9 @@ import {
   getAshareDeltaClass,
   getAsharePillClass,
 } from '../../utils/financialFormat';
+import { EntityEditForm } from './EntityEditForm';
 import { FinancialMiniChart, type FinancialPeriodTab } from './FinancialMiniChart';
+import { FinancialOverridePanel } from './FinancialOverridePanel';
 
 interface StockDetailDrawerProps {
   themeSlug: string;
@@ -36,6 +58,8 @@ interface StockDetailDrawerProps {
   isSyncingFinancials?: boolean;
   onSyncStockMarket?: (stockCode: string) => void;
   onSyncStockFinancials?: (stockCode: string) => void;
+  onNotify?: (tone: 'success' | 'warning' | 'error', text: string) => void;
+  onEntityDeleted?: () => void;
   onClose: () => void;
   onSelectEntity: (entityId: number) => void;
 }
@@ -100,19 +124,128 @@ export function StockDetailDrawer({
   isSyncingFinancials = false,
   onSyncStockMarket,
   onSyncStockFinancials,
+  onNotify,
+  onEntityDeleted,
   onClose,
   onSelectEntity,
 }: StockDetailDrawerProps) {
+  const queryClient = useQueryClient();
   const [periodTab, setPeriodTab] = useState<FinancialPeriodTab>('QUARTER');
+  const [isEditing, setIsEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [showAddRelation, setShowAddRelation] = useState(false);
+  const [showFinOverride, setShowFinOverride] = useState(false);
+
+  // Add-relation inline form state
+  const [relDirection, setRelDirection] = useState<'OUT' | 'IN'>('OUT');
+  const [relOtherId, setRelOtherId] = useState<string>('');
+  const [relType, setRelType] = useState<RelationType>('DIRECT_SUPPLY');
+  const [relLabel, setRelLabel] = useState('');
+  const [relStrength, setRelStrength] = useState<'CORE' | 'NORMAL'>('NORMAL');
+
+  // Reset transient sub-panels when switching to another entity
+  useEffect(() => {
+    setIsEditing(false);
+    setConfirmDelete(false);
+    setShowAddRelation(false);
+    setShowFinOverride(false);
+    setRelOtherId('');
+    setRelLabel('');
+  }, [entityId]);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['entity-detail', themeSlug, entityId],
     queryFn: () => fetchEntityDetail(themeSlug, entityId),
   });
 
+  const invalidateAll = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['theme-graph', themeSlug] }),
+      queryClient.invalidateQueries({ queryKey: ['entity-detail', themeSlug, entityId] }),
+    ]);
+  };
+
+  const updateEntityMutation = useMutation({
+    mutationFn: (payload: EntityUpdatePayload) => updateThemeEntity(themeSlug, entityId, payload),
+    onSuccess: async () => {
+      await invalidateAll();
+      setIsEditing(false);
+      onNotify?.('success', '标的投研档案已保存并持久化');
+    },
+    onError: (err) => {
+      onNotify?.('error', `保存失败：${err instanceof Error ? err.message : '未知错误'}`);
+    },
+  });
+
+  const deleteEntityMutation = useMutation({
+    mutationFn: () => deleteThemeEntity(themeSlug, entityId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['theme-graph', themeSlug] });
+      onNotify?.('success', '已从当前主题移除该标的（保留跨主题基础档案）');
+      onEntityDeleted?.();
+    },
+    onError: (err) => {
+      onNotify?.('error', `移除失败：${err instanceof Error ? err.message : '未知错误'}`);
+    },
+  });
+
+  const createRelationMutation = useMutation({
+    mutationFn: () => {
+      const otherId = Number(relOtherId);
+      const source_entity_id = relDirection === 'OUT' ? entityId : otherId;
+      const target_entity_id = relDirection === 'OUT' ? otherId : entityId;
+      return createThemeRelation(themeSlug, {
+        source_entity_id,
+        target_entity_id,
+        relation_type: relType,
+        edge_label: relLabel.trim() || '产业链协同',
+        strength: relStrength,
+      });
+    },
+    onSuccess: async () => {
+      await invalidateAll();
+      setShowAddRelation(false);
+      setRelOtherId('');
+      setRelLabel('');
+      onNotify?.('success', '新增上下游关系边成功');
+    },
+    onError: (err) => {
+      onNotify?.('error', `新增连线失败：${err instanceof Error ? err.message : '未知错误'}`);
+    },
+  });
+
+  const deleteRelationMutation = useMutation({
+    mutationFn: (relationId: number) => deleteThemeRelation(themeSlug, relationId),
+    onSuccess: async () => {
+      await invalidateAll();
+      onNotify?.('success', '已删除指定关系连线');
+    },
+    onError: (err) => {
+      onNotify?.('error', `删除连线失败：${err instanceof Error ? err.message : '未知错误'}`);
+    },
+  });
+
+  const overrideFinancialMutation = useMutation({
+    mutationFn: (payload: FinancialOverridePayload) => upsertManualFinancial(entityId, payload),
+    onSuccess: async (saved) => {
+      await queryClient.invalidateQueries({ queryKey: ['entity-detail', themeSlug, entityId] });
+      setShowFinOverride(false);
+      onNotify?.(
+        'success',
+        saved.manual_override
+          ? `已保存并锁定 ${saved.report_period} 财务数据（自动同步将跳过）`
+          : `已解锁 ${saved.report_period} 财务记录（下次同步可自动更新）`,
+      );
+    },
+    onError: (err) => {
+      onNotify?.('error', `财务更新失败：${err instanceof Error ? err.message : '未知错误'}`);
+    },
+  });
+
   const activeReports =
     periodTab === 'QUARTER' ? data?.financials_quarterly ?? [] : data?.financials_annual ?? [];
   const latestReport = activeReports.length > 0 ? activeReports[activeReports.length - 1] : null;
+  const otherNodes = Array.from(nodeMap.values()).filter((n) => n.entity_id !== entityId);
 
   return (
     <aside
@@ -133,11 +266,11 @@ export function StockDetailDrawer({
 
       {data && (
         <>
-          {/* 1. Drawer Header + Live Market Valuation Strip */}
+          {/* 1. Drawer Header + Action Buttons */}
           <div className="shrink-0 border-b border-slate-100 px-5 py-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-[20px] font-bold tracking-tight text-ink-primary">
                     {data.name}
                   </h2>
@@ -158,470 +291,687 @@ export function StockDetailDrawer({
                   <span>{data.sub_segment}</span>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="关闭详情抽屉"
-                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X className="h-4 w-4" />
-              </button>
+
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  data-testid="drawer-edit-btn"
+                  onClick={() => {
+                    setIsEditing((v) => !v);
+                    setConfirmDelete(false);
+                  }}
+                  title={isEditing ? '退出编辑' : '内联编辑该标的档案'}
+                  className={[
+                    'inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition',
+                    isEditing
+                      ? 'border-blue-300 bg-blue-50 text-blue-700'
+                      : 'border-slate-200 bg-white text-ink-secondary hover:border-blue-300 hover:text-blue-700',
+                  ].join(' ')}
+                >
+                  <Pencil className="h-3 w-3" />
+                  {isEditing ? '编辑中' : '编辑'}
+                </button>
+
+                {data.entity_type !== 'CORE_ANCHOR' && (
+                  <button
+                    type="button"
+                    data-testid="drawer-delete-btn"
+                    onClick={() => setConfirmDelete((v) => !v)}
+                    title="从当前主题移除该标的"
+                    className="rounded-lg p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="关闭详情抽屉"
+                  className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
-            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-              <span
-                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                  (TIER_LABEL[data.relation_tier] ?? TIER_LABEL.DIRECT).className
-                }`}
-              >
-                {(TIER_LABEL[data.relation_tier] ?? TIER_LABEL.DIRECT).text}
-              </span>
-              <span
-                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                  (CRED_LABEL[data.credibility] ?? CRED_LABEL.HIGH).className
-                }`}
-              >
-                可信度：{(CRED_LABEL[data.credibility] ?? CRED_LABEL.HIGH).text}
-              </span>
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                {data.layer_name.split('：')[0]}
-              </span>
-            </div>
-
-            {/* Live Valuation Strip for A-Share Entities */}
-            {data.entity_type === 'A_SHARE' && (
+            {/* Inline two-step delete confirmation */}
+            {confirmDelete && (
               <div
-                data-testid="market-valuation-strip"
-                className="mt-3 rounded-xl border border-slate-200/80 bg-slate-50/85 px-3 py-2.5"
+                data-testid="delete-confirm-bar"
+                className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50/90 px-3 py-2 text-[11px] text-red-700"
               >
-                {data.market ? (
-                  <>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-baseline gap-2">
-                        <span className="tabular-nums text-[18px] font-bold tracking-tight text-ink-primary">
-                          ¥{formatPrice(data.market.close_price)}
-                        </span>
-                        <span
-                          className={`tabular-nums rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${getAsharePillClass(
-                            data.market.pct_chg,
-                          )}`}
-                        >
-                          {formatPercent(data.market.pct_chg, true)}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
-                        <span className="tabular-nums">
-                          {data.market.trade_date} ·{' '}
-                          {DATA_SOURCE_LABEL[data.market.data_source] ?? data.market.data_source}
-                        </span>
+                <span>确认从当前主题移出「{data.name}」？（不影响其他主题与基础库）</span>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(false)}
+                    className="rounded border border-slate-200 bg-white px-2 py-0.5 text-ink-secondary hover:bg-slate-50"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="confirm-delete-entity-btn"
+                    disabled={deleteEntityMutation.isPending}
+                    onClick={() => deleteEntityMutation.mutate()}
+                    className="rounded bg-red-600 px-2 py-0.5 font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+                  >
+                    {deleteEntityMutation.isPending ? '移除中...' : '确认移出'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {!isEditing && (
+              <>
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                      (TIER_LABEL[data.relation_tier] ?? TIER_LABEL.DIRECT).className
+                    }`}
+                  >
+                    {(TIER_LABEL[data.relation_tier] ?? TIER_LABEL.DIRECT).text}
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                      (CRED_LABEL[data.credibility] ?? CRED_LABEL.HIGH).className
+                    }`}
+                  >
+                    可信度：{(CRED_LABEL[data.credibility] ?? CRED_LABEL.HIGH).text}
+                  </span>
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                    {data.layer_name.split('：')[0]}
+                  </span>
+                </div>
+
+                {/* Live Valuation Strip for A-Share Entities */}
+                {data.entity_type === 'A_SHARE' && (
+                  <div
+                    data-testid="market-valuation-strip"
+                    className="mt-3 rounded-xl border border-slate-200/80 bg-slate-50/85 px-3 py-2.5"
+                  >
+                    {data.market ? (
+                      <>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-baseline gap-2">
+                            <span className="tabular-nums text-[18px] font-bold tracking-tight text-ink-primary">
+                              ¥{formatPrice(data.market.close_price)}
+                            </span>
+                            <span
+                              className={`tabular-nums rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${getAsharePillClass(
+                                data.market.pct_chg,
+                              )}`}
+                            >
+                              {formatPercent(data.market.pct_chg, true)}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                            <span className="tabular-nums">
+                              {data.market.trade_date} ·{' '}
+                              {DATA_SOURCE_LABEL[data.market.data_source] ?? data.market.data_source}
+                            </span>
+                            {data.stock_code && onSyncStockMarket && (
+                              <button
+                                type="button"
+                                disabled={isSyncingMarket}
+                                onClick={() => onSyncStockMarket(data.stock_code!)}
+                                title="刷新该股最新行情与估值"
+                                className="rounded p-0.5 text-slate-400 transition hover:bg-white hover:text-blue-600 disabled:opacity-50"
+                              >
+                                <RefreshCw className={`h-3 w-3 ${isSyncingMarket ? 'animate-spin' : ''}`} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="mt-2 grid grid-cols-3 gap-2 border-t border-slate-200/70 pt-2">
+                          <div>
+                            <div className="text-[10px] text-slate-400">总市值</div>
+                            <div className="tabular-nums text-[12px] font-semibold text-ink-primary">
+                              {formatYuanYi(data.market.total_mv)}
+                            </div>
+                          </div>
+                          <div
+                            title={
+                              data.market.pe_ttm === null
+                                ? '亏损或暂无有效市盈率（已按投研规范清洗为空，不展示负 PE）'
+                                : '动态市盈率 PE(TTM)'
+                            }
+                          >
+                            <div className="text-[10px] text-slate-400">PE (TTM)</div>
+                            <div className="tabular-nums text-[12px] font-semibold text-ink-primary">
+                              {formatMultiple(data.market.pe_ttm)}
+                            </div>
+                          </div>
+                          <div
+                            title={
+                              data.market.pb === null ? '暂无有效市净率数据' : '市净率 PB'
+                            }
+                          >
+                            <div className="text-[10px] text-slate-400">市净率 PB</div>
+                            <div className="tabular-nums text-[12px] font-semibold text-ink-primary">
+                              {formatMultiple(data.market.pb)}
+                            </div>
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                        <span>尚未拉取该标的实时行情与估值</span>
                         {data.stock_code && onSyncStockMarket && (
                           <button
                             type="button"
                             disabled={isSyncingMarket}
                             onClick={() => onSyncStockMarket(data.stock_code!)}
-                            title="刷新该股最新行情与估值"
-                            className="rounded p-0.5 text-slate-400 transition hover:bg-white hover:text-blue-600 disabled:opacity-50"
+                            className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-white px-2 py-0.5 text-[11px] font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-60"
                           >
                             <RefreshCw className={`h-3 w-3 ${isSyncingMarket ? 'animate-spin' : ''}`} />
+                            {isSyncingMarket ? '同步中...' : '同步行情'}
                           </button>
                         )}
                       </div>
-                    </div>
-
-                    <div className="mt-2 grid grid-cols-3 gap-2 border-t border-slate-200/70 pt-2">
-                      <div>
-                        <div className="text-[10px] text-slate-400">总市值</div>
-                        <div className="tabular-nums text-[12px] font-semibold text-ink-primary">
-                          {formatYuanYi(data.market.total_mv)}
-                        </div>
-                      </div>
-                      <div
-                        title={
-                          data.market.pe_ttm === null
-                            ? '亏损或暂无有效市盈率（已按投研规范清洗为空，不展示负 PE）'
-                            : '动态市盈率 PE(TTM)'
-                        }
-                      >
-                        <div className="text-[10px] text-slate-400">PE (TTM)</div>
-                        <div className="tabular-nums text-[12px] font-semibold text-ink-primary">
-                          {formatMultiple(data.market.pe_ttm)}
-                        </div>
-                      </div>
-                      <div
-                        title={
-                          data.market.pb === null
-                            ? '暂无有效市净率数据'
-                            : '市净率 PB'
-                        }
-                      >
-                        <div className="text-[10px] text-slate-400">市净率 PB</div>
-                        <div className="tabular-nums text-[12px] font-semibold text-ink-primary">
-                          {formatMultiple(data.market.pb)}
-                        </div>
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                    <span>尚未拉取该标的实时行情与估值</span>
-                    {data.stock_code && onSyncStockMarket && (
-                      <button
-                        type="button"
-                        disabled={isSyncingMarket}
-                        onClick={() => onSyncStockMarket(data.stock_code!)}
-                        className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-white px-2 py-0.5 text-[11px] font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-60"
-                      >
-                        <RefreshCw className={`h-3 w-3 ${isSyncingMarket ? 'animate-spin' : ''}`} />
-                        {isSyncingMarket ? '同步中...' : '同步行情'}
-                      </button>
                     )}
                   </div>
                 )}
-              </div>
+              </>
             )}
           </div>
 
-          {/* Scrollable 6-Module Research Body */}
-          <div className="editorial-scroll flex-1 space-y-4 overflow-y-auto px-5 py-4">
-            {/* Chain & Segment Status Standing Card */}
-            {data.entity_type === 'A_SHARE' && (
-              <section
-                data-testid="status-standing-card"
-                className="rounded-xl border border-blue-100/90 bg-gradient-to-r from-[#F8FAFF] to-white p-3.5 shadow-xs"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-primary">
-                    {data.status_tier === 'CORE_LEADER' ? (
-                      <Crown className="h-3.5 w-3.5 text-amber-500" />
-                    ) : (
-                      <Award className="h-3.5 w-3.5 text-blue-600" />
-                    )}
-                    板块与赛道身位
-                  </div>
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                      (STATUS_LABEL[data.status_tier] ?? STATUS_LABEL.KEY_PLAYER).badgeClass
-                    }`}
-                  >
-                    {(STATUS_LABEL[data.status_tier] ?? STATUS_LABEL.KEY_PLAYER).text}
-                    <span className="tracking-tighter">
-                      {(STATUS_LABEL[data.status_tier] ?? STATUS_LABEL.KEY_PLAYER).dots}
-                    </span>
-                  </span>
-                </div>
-
-                <div className="mt-2.5 grid grid-cols-3 gap-2">
-                  <div className="rounded-lg border border-slate-200/75 bg-white px-2.5 py-1.5">
-                    <div className="text-[10px] text-slate-400">赛道内顺位</div>
-                    <div className="tabular-nums mt-0.5 text-[13px] font-bold text-ink-primary">
-                      第 {data.segment_rank}
-                      <span className="text-[11px] font-normal text-slate-400"> / {data.segment_total} 位</span>
+          {/* Inline Edit Mode vs Read Mode */}
+          {isEditing ? (
+            <EntityEditForm
+              detail={data}
+              isSaving={updateEntityMutation.isPending}
+              errorMessage={
+                updateEntityMutation.error instanceof Error ? updateEntityMutation.error.message : null
+              }
+              onCancel={() => setIsEditing(false)}
+              onSave={(payload) => updateEntityMutation.mutate(payload)}
+            />
+          ) : (
+            <div className="editorial-scroll flex-1 space-y-4 overflow-y-auto px-5 py-4">
+              {/* Chain & Segment Status Standing Card */}
+              {data.entity_type === 'A_SHARE' && (
+                <section
+                  data-testid="status-standing-card"
+                  className="rounded-xl border border-blue-100/90 bg-gradient-to-r from-[#F8FAFF] to-white p-3.5 shadow-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-primary">
+                      {data.status_tier === 'CORE_LEADER' ? (
+                        <Crown className="h-3.5 w-3.5 text-amber-500" />
+                      ) : (
+                        <Award className="h-3.5 w-3.5 text-blue-600" />
+                      )}
+                      板块与赛道身位
                     </div>
-                  </div>
-                  <div className="rounded-lg border border-slate-200/75 bg-white px-2.5 py-1.5">
-                    <div className="text-[10px] text-slate-400">所属层级体量</div>
-                    <div className="tabular-nums mt-0.5 text-[13px] font-bold text-ink-primary">
-                      {data.layer_name.split('：')[0]}
-                      <span className="text-[11px] font-normal text-slate-400"> · {data.layer_total} 家</span>
-                    </div>
-                  </div>
-                  <div className="rounded-lg border border-slate-200/75 bg-white px-2.5 py-1.5">
-                    <div className="text-[10px] text-slate-400">链内定位</div>
-                    <div className="mt-0.5 truncate text-[12px] font-semibold text-blue-700">
-                      {(STATUS_LABEL[data.status_tier] ?? STATUS_LABEL.KEY_PLAYER).text}
-                    </div>
-                  </div>
-                </div>
-              </section>
-            )}
-
-            {/* 2. Penetration Path & Neighbors */}
-            <section className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5">
-              <div className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold text-ink-primary">
-                <GitBranch className="h-3.5 w-3.5 text-blue-600" />
-                昇腾链穿透路径与上下游关联
-              </div>
-
-              {corePaths.length > 0 && (
-                <div className="mb-3 space-y-1.5">
-                  {corePaths.slice(0, 3).map((pathIds, idx) => (
-                    <div
-                      key={idx}
-                      className="flex flex-wrap items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-[11px] text-ink-primary shadow-xs ring-1 ring-slate-200/70"
-                    >
-                      {pathIds.map((nid, stepIdx) => {
-                        const node = nodeMap.get(nid);
-                        const isSelf = nid === data.entity_id;
-                        return (
-                          <span key={`${idx}-${nid}`} className="inline-flex items-center gap-1">
-                            {stepIdx > 0 && <ArrowRight className="h-3 w-3 text-slate-400" />}
-                            <button
-                              type="button"
-                              onClick={() => onSelectEntity(nid)}
-                              className={
-                                isSelf
-                                  ? 'font-semibold text-blue-700'
-                                  : 'font-medium text-ink-secondary hover:text-blue-600 hover:underline'
-                              }
-                            >
-                              {node?.name ?? `#${nid}`}
-                            </button>
-                          </span>
-                        );
-                      })}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {data.neighbors.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {data.neighbors.map((nb) => (
-                    <button
-                      key={`${nb.direction}-${nb.entity_id}-${nb.relation_type}`}
-                      type="button"
-                      onClick={() => onSelectEntity(nb.entity_id)}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-ink-secondary transition hover:border-blue-300 hover:text-blue-700"
-                    >
-                      <span className="text-[10px] text-slate-400">
-                        {nb.direction === 'UPSTREAM' ? '上游' : '下游'}
-                      </span>
-                      <span className="font-medium text-ink-primary">{nb.name}</span>
-                      <span className="text-[10px] text-slate-400">· {nb.edge_label}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </section>
-
-            {/* 3. Supplied Products & Market Share */}
-            {data.products.length > 0 && (
-              <section>
-                <div className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold text-ink-primary">
-                  <Package className="h-3.5 w-3.5 text-blue-600" />
-                  供应产品与市场份额
-                </div>
-                <div className="space-y-2.5">
-                  {data.products.map((prod) => (
-                    <div
-                      key={prod.id}
-                      className="rounded-xl border border-slate-200/85 bg-white p-3.5 shadow-card"
-                    >
-                      <div className="text-[13px] font-semibold text-ink-primary">
-                        {prod.product_name}
-                      </div>
-                      <div className="mt-1.5 grid grid-cols-1 gap-1 text-[11px] text-ink-secondary">
-                        <div>
-                          <span className="text-slate-400">交付对象：</span>
-                          <span>{prod.target_customer}</span>
-                        </div>
-                        <div>
-                          <span className="text-slate-400">份额/地位：</span>
-                          <span className="font-medium text-blue-700">{prod.market_share}</span>
-                        </div>
-                      </div>
-                      <p className="mt-2 text-[12px] leading-relaxed text-ink-secondary">
-                        {prod.description}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-                {data.revenue_exposure && (
-                  <div className="mt-2 rounded-lg bg-blue-50/60 px-3 py-2 text-[11px] leading-relaxed text-slate-700">
-                    <span className="font-semibold text-blue-800">昇腾业务敞口：</span>
-                    {data.revenue_exposure}
-                  </div>
-                )}
-              </section>
-            )}
-
-            {/* 4. Tech Barrier & Moat */}
-            <section>
-              <div className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold text-ink-primary">
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                技术壁垒与护城河
-              </div>
-              {data.moat_tags.length > 0 && (
-                <div className="mb-2 flex flex-wrap gap-1.5">
-                  {data.moat_tags.map((tag) => (
                     <span
-                      key={tag}
-                      className="rounded-md border border-emerald-200/80 bg-emerald-50/70 px-2 py-0.5 text-[11px] font-medium text-emerald-800"
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                        (STATUS_LABEL[data.status_tier] ?? STATUS_LABEL.KEY_PLAYER).badgeClass
+                      }`}
                     >
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-              )}
-              <p className="rounded-xl border border-slate-200/75 bg-white p-3.5 text-[12px] leading-relaxed text-ink-secondary">
-                {data.tech_barrier_md}
-              </p>
-            </section>
-
-            {/* 5. Fundamentals & Decluttered ECharts Bar Chart (A-Share) */}
-            {data.entity_type === 'A_SHARE' && (
-              <section data-testid="fundamentals-section" className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-primary">
-                    <BarChart3 className="h-3.5 w-3.5 text-blue-600" />
-                    基本面核心指标与财务趋势
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    {latestReport && (
-                      <span className="tabular-nums rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
-                        {periodTab === 'QUARTER' ? '单季' : '年报'} {latestReport.report_period}
+                      {(STATUS_LABEL[data.status_tier] ?? STATUS_LABEL.KEY_PLAYER).text}
+                      <span className="tracking-tighter">
+                        {(STATUS_LABEL[data.status_tier] ?? STATUS_LABEL.KEY_PLAYER).dots}
                       </span>
-                    )}
-                    {data.stock_code && onSyncStockFinancials && (
+                    </span>
+                  </div>
+
+                  <div className="mt-2.5 grid grid-cols-3 gap-2">
+                    <div className="rounded-lg border border-slate-200/75 bg-white px-2.5 py-1.5">
+                      <div className="text-[10px] text-slate-400">赛道内顺位</div>
+                      <div className="tabular-nums mt-0.5 text-[13px] font-bold text-ink-primary">
+                        第 {data.segment_rank}
+                        <span className="text-[11px] font-normal text-slate-400"> / {data.segment_total} 位</span>
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-slate-200/75 bg-white px-2.5 py-1.5">
+                      <div className="text-[10px] text-slate-400">所属层级体量</div>
+                      <div className="tabular-nums mt-0.5 text-[13px] font-bold text-ink-primary">
+                        {data.layer_name.split('：')[0]}
+                        <span className="text-[11px] font-normal text-slate-400"> · {data.layer_total} 家</span>
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-slate-200/75 bg-white px-2.5 py-1.5">
+                      <div className="text-[10px] text-slate-400">链内定位</div>
+                      <div className="mt-0.5 text-[12px] font-semibold text-blue-700">
+                        {(STATUS_LABEL[data.status_tier] ?? STATUS_LABEL.KEY_PLAYER).text}
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              )}
+
+              {/* 2. Penetration Path & Neighbors (+ Inline Relation CRUD) */}
+              <section className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-primary">
+                    <GitBranch className="h-3.5 w-3.5 text-blue-600" />
+                    昇腾链穿透路径与上下游关联
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="toggle-add-relation-btn"
+                    onClick={() => setShowAddRelation((v) => !v)}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-ink-secondary transition hover:border-blue-300 hover:text-blue-700"
+                  >
+                    <Link2 className="h-3 w-3" />
+                    {showAddRelation ? '收起' : '新增连线'}
+                  </button>
+                </div>
+
+                {showAddRelation && (
+                  <form
+                    data-testid="add-relation-form"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!relOtherId) return;
+                      createRelationMutation.mutate();
+                    }}
+                    className="mb-3 space-y-2 rounded-lg border border-blue-200/80 bg-white p-2.5 text-[11px]"
+                  >
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
+                        value={relDirection}
+                        onChange={(e) => setRelDirection(e.target.value as 'OUT' | 'IN')}
+                        className="h-7 rounded-md border border-slate-200 bg-slate-50 px-2 text-[11px]"
+                      >
+                        <option value="OUT">{data.name} → 目标节点</option>
+                        <option value="IN">来源节点 → {data.name}</option>
+                      </select>
+                      <select
+                        data-testid="relation-target-select"
+                        value={relOtherId}
+                        onChange={(e) => setRelOtherId(e.target.value)}
+                        required
+                        className="h-7 rounded-md border border-slate-200 bg-white px-2 text-[11px]"
+                      >
+                        <option value="">选择关联节点...</option>
+                        {otherNodes.map((n) => (
+                          <option key={n.entity_id} value={n.entity_id}>
+                            {n.name} {n.stock_code ? `(${n.stock_code})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <select
+                        value={relType}
+                        onChange={(e) => setRelType(e.target.value as RelationType)}
+                        className="h-7 rounded-md border border-slate-200 bg-white px-1.5 text-[11px]"
+                      >
+                        <option value="DIRECT_SUPPLY">直接供应</option>
+                        <option value="INDIRECT_SUPPLY">二级间接</option>
+                        <option value="EQUITY">股权参股</option>
+                        <option value="ECOSYSTEM">生态合作</option>
+                      </select>
+                      <input
+                        data-testid="relation-label-input"
+                        type="text"
+                        value={relLabel}
+                        onChange={(e) => setRelLabel(e.target.value)}
+                        placeholder="供货品类标签"
+                        className="h-7 rounded-md border border-slate-200 px-2 text-[11px]"
+                      />
+                      <select
+                        value={relStrength}
+                        onChange={(e) => setRelStrength(e.target.value as 'CORE' | 'NORMAL')}
+                        className="h-7 rounded-md border border-slate-200 bg-white px-1.5 text-[11px]"
+                      >
+                        <option value="NORMAL">常规边</option>
+                        <option value="CORE">核心主干</option>
+                      </select>
+                    </div>
+                    <div className="flex justify-end gap-1.5">
                       <button
                         type="button"
-                        disabled={isSyncingFinancials}
-                        onClick={() => onSyncStockFinancials(data.stock_code!)}
-                        title="同步该标的近 4 季及近 3 年财报"
-                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary transition hover:border-blue-300 hover:text-blue-700 disabled:opacity-50"
+                        onClick={() => setShowAddRelation(false)}
+                        className="rounded border border-slate-200 px-2 py-0.5 text-ink-secondary hover:bg-slate-50"
                       >
-                        <RefreshCw className={`h-2.5 w-2.5 ${isSyncingFinancials ? 'animate-spin' : ''}`} />
-                        刷新
+                        取消
                       </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* 6-Cell Latest-Period Metrics Grid */}
-                {latestReport && (
-                  <div
-                    data-testid="fundamentals-kpi-grid"
-                    className="grid grid-cols-3 gap-2"
-                  >
-                    <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2">
-                      <div className="text-[10px] text-slate-400">营业收入</div>
-                      <div className="tabular-nums mt-0.5 text-[13px] font-bold text-ink-primary">
-                        {formatYuanYi(latestReport.revenue)}
-                      </div>
-                      <div
-                        className={`tabular-nums text-[10px] font-medium ${getAshareDeltaClass(
-                          latestReport.revenue_yoy,
-                        )}`}
+                      <button
+                        type="submit"
+                        data-testid="submit-relation-btn"
+                        disabled={!relOtherId || createRelationMutation.isPending}
+                        className="inline-flex items-center gap-1 rounded bg-blue-600 px-2.5 py-0.5 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
                       >
-                        同比 {formatPercent(latestReport.revenue_yoy, true, 1)}
-                      </div>
+                        <Plus className="h-3 w-3" />
+                        添加
+                      </button>
                     </div>
+                  </form>
+                )}
 
-                    <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2">
-                      <div className="text-[10px] text-slate-400">归母净利润</div>
-                      <div className="tabular-nums mt-0.5 text-[13px] font-bold text-ink-primary">
-                        {formatYuanYi(latestReport.net_profit)}
-                      </div>
+                {corePaths.length > 0 && (
+                  <div className="mb-3 space-y-1.5">
+                    {corePaths.slice(0, 3).map((pathIds, idx) => (
                       <div
-                        className={`tabular-nums text-[10px] font-medium ${getAshareDeltaClass(
-                          latestReport.net_profit_yoy,
-                        )}`}
+                        key={idx}
+                        className="flex flex-wrap items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-[11px] text-ink-primary shadow-xs ring-1 ring-slate-200/70"
                       >
-                        同比 {formatPercent(latestReport.net_profit_yoy, true, 1)}
+                        {pathIds.map((nid, stepIdx) => {
+                          const node = nodeMap.get(nid);
+                          const isSelf = nid === data.entity_id;
+                          return (
+                            <span key={`${idx}-${nid}`} className="inline-flex items-center gap-1">
+                              {stepIdx > 0 && <ArrowRight className="h-3 w-3 text-slate-400" />}
+                              <button
+                                type="button"
+                                onClick={() => onSelectEntity(nid)}
+                                className={
+                                  isSelf
+                                    ? 'font-semibold text-blue-700'
+                                    : 'font-medium text-ink-secondary hover:text-blue-600 hover:underline'
+                                }
+                              >
+                                {node?.name ?? `#${nid}`}
+                              </button>
+                            </span>
+                          );
+                        })}
                       </div>
-                    </div>
-
-                    <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2">
-                      <div className="text-[10px] text-slate-400">销售毛利率</div>
-                      <div className="tabular-nums mt-0.5 text-[13px] font-bold text-ink-primary">
-                        {formatPercent(latestReport.gross_margin, false, 1)}
-                      </div>
-                      <div className="text-[10px] text-slate-400">盈利质量</div>
-                    </div>
-
-                    <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2">
-                      <div className="text-[10px] text-slate-400">销售净利率</div>
-                      <div className="tabular-nums mt-0.5 text-[13px] font-bold text-ink-primary">
-                        {formatPercent(latestReport.net_margin, false, 1)}
-                      </div>
-                      <div className="text-[10px] text-slate-400">净利水平</div>
-                    </div>
-
-                    <div
-                      title={
-                        latestReport.rd_ratio === null
-                          ? '该报告期未单独披露研发费用或暂无数据'
-                          : '研发费用占营业收入比例'
-                      }
-                      className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2"
-                    >
-                      <div className="text-[10px] text-slate-400">研发费用率</div>
-                      <div className="tabular-nums mt-0.5 text-[13px] font-bold text-ink-primary">
-                        {formatPercent(latestReport.rd_ratio, false, 2)}
-                      </div>
-                      <div className="text-[10px] text-slate-400">技术投入</div>
-                    </div>
-
-                    <div
-                      title={latestReport.roe === null ? '该报告期暂无 ROE 数据' : '净资产收益率 ROE'}
-                      className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2"
-                    >
-                      <div className="text-[10px] text-slate-400">ROE</div>
-                      <div className="tabular-nums mt-0.5 text-[13px] font-bold text-ink-primary">
-                        {formatPercent(latestReport.roe, false, 2)}
-                      </div>
-                      <div className="text-[10px] text-slate-400">资本回报</div>
-                    </div>
+                    ))}
                   </div>
                 )}
 
-                {/* ECharts 4Q / 3Y Mini Bar Chart */}
-                <FinancialMiniChart
-                  reports={activeReports}
-                  periodTab={periodTab}
-                  onPeriodTabChange={setPeriodTab}
-                  stockCode={data.stock_code}
-                  isSyncing={isSyncingFinancials}
-                  onSyncStockFinancials={onSyncStockFinancials}
-                />
+                {data.neighbors.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {data.neighbors.map((nb) => (
+                      <div
+                        key={`${nb.relation_id}-${nb.direction}`}
+                        className="inline-flex items-center rounded-full border border-slate-200 bg-white pl-2.5 pr-1 py-0.5 text-[11px] text-ink-secondary transition hover:border-blue-300"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onSelectEntity(nb.entity_id)}
+                          className="inline-flex items-center gap-1.5 py-0.5 hover:text-blue-700"
+                        >
+                          <span className="text-[10px] text-slate-400">
+                            {nb.direction === 'UPSTREAM' ? '上游' : '下游'}
+                          </span>
+                          <span className="font-medium text-ink-primary">{nb.name}</span>
+                          <span className="text-[10px] text-slate-400">· {nb.edge_label}</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`delete-relation-${nb.relation_id}`}
+                          disabled={deleteRelationMutation.isPending}
+                          onClick={() => deleteRelationMutation.mutate(nb.relation_id)}
+                          title={`删除与 ${nb.name} 的此条连线`}
+                          className="ml-1 rounded-full p-0.5 text-slate-300 transition hover:bg-red-50 hover:text-red-600"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </section>
-            )}
 
-            {/* 6. Evidences */}
-            {data.evidences.length > 0 && (
+              {/* 3. Supplied Products & Market Share */}
+              {data.products.length > 0 && (
+                <section>
+                  <div className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold text-ink-primary">
+                    <Package className="h-3.5 w-3.5 text-blue-600" />
+                    供应产品与市场份额
+                  </div>
+                  <div className="space-y-2.5">
+                    {data.products.map((prod) => (
+                      <div
+                        key={prod.id}
+                        className="rounded-xl border border-slate-200/85 bg-white p-3.5 shadow-card"
+                      >
+                        <div className="text-[13px] font-semibold text-ink-primary">
+                          {prod.product_name}
+                        </div>
+                        <div className="mt-1.5 grid grid-cols-1 gap-1 text-[11px] text-ink-secondary">
+                          <div>
+                            <span className="text-slate-400">交付对象：</span>
+                            <span>{prod.target_customer}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400">份额/地位：</span>
+                            <span className="font-medium text-blue-700">{prod.market_share}</span>
+                          </div>
+                        </div>
+                        <p className="mt-2 text-[12px] leading-relaxed text-ink-secondary">
+                          {prod.description}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                  {data.revenue_exposure && (
+                    <div className="mt-2 rounded-lg bg-blue-50/60 px-3 py-2 text-[11px] leading-relaxed text-slate-700">
+                      <span className="font-semibold text-blue-800">昇腾业务敞口：</span>
+                      {data.revenue_exposure}
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {/* 4. Tech Barrier & Moat */}
               <section>
                 <div className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold text-ink-primary">
-                  <BookOpen className="h-3.5 w-3.5 text-slate-600" />
-                  可溯源研究证据（{data.evidences.length}）
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                  技术壁垒与护城河
                 </div>
-                <div className="space-y-2">
-                  {data.evidences.map((ev) => (
-                    <div
-                      key={ev.id}
-                      className="rounded-xl border border-slate-200/80 bg-white p-3 text-[11px]"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                          <Sparkles className="h-2.5 w-2.5 text-blue-600" />
-                          {SOURCE_LABEL[ev.source_type] ?? ev.source_type}
+                {data.moat_tags.length > 0 && (
+                  <div className="mb-2 flex flex-wrap gap-1.5">
+                    {data.moat_tags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="rounded-md border border-emerald-200/80 bg-emerald-50/70 px-2 py-0.5 text-[11px] font-medium text-emerald-800"
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <p
+                  data-testid="tech-barrier-text"
+                  className="rounded-xl border border-slate-200/75 bg-white p-3.5 text-[12px] leading-relaxed text-ink-secondary"
+                >
+                  {data.tech_barrier_md}
+                </p>
+              </section>
+
+              {/* 5. Fundamentals & Decluttered ECharts Bar Chart + Manual Override Lock (A-Share) */}
+              {data.entity_type === 'A_SHARE' && (
+                <section data-testid="fundamentals-section" className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-primary">
+                      <BarChart3 className="h-3.5 w-3.5 text-blue-600" />
+                      基本面核心指标与财务趋势
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {latestReport && (
+                        <span className="tabular-nums rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                          {periodTab === 'QUARTER' ? '单季' : '年报'} {latestReport.report_period}
                         </span>
-                        <div className="flex items-center gap-2">
-                          {ev.published_date && (
-                            <span className="tabular-nums text-[10px] text-slate-400">
-                              {ev.published_date}
-                            </span>
-                          )}
-                          {ev.url && (
-                            <a
-                              href={ev.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-0.5 text-[10px] font-medium text-blue-600 hover:underline"
-                            >
-                              原文
-                              <ExternalLink className="h-2.5 w-2.5" />
-                            </a>
-                          )}
+                      )}
+                      <button
+                        type="button"
+                        data-testid="toggle-fin-override-btn"
+                        onClick={() => setShowFinOverride((v) => !v)}
+                        title="手动补录或锁定财务数据，防自动同步覆盖"
+                        className={[
+                          'inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium transition',
+                          showFinOverride
+                            ? 'border-amber-300 bg-amber-50 text-amber-800'
+                            : 'border-slate-200 bg-white text-ink-secondary hover:border-amber-300 hover:text-amber-700',
+                        ].join(' ')}
+                      >
+                        <Lock className="h-2.5 w-2.5" />
+                        补录/锁定
+                      </button>
+                      {data.stock_code && onSyncStockFinancials && (
+                        <button
+                          type="button"
+                          disabled={isSyncingFinancials}
+                          onClick={() => onSyncStockFinancials(data.stock_code!)}
+                          title="同步该标的近 4 季及近 3 年财报"
+                          className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary transition hover:border-blue-300 hover:text-blue-700 disabled:opacity-50"
+                        >
+                          <RefreshCw className={`h-2.5 w-2.5 ${isSyncingFinancials ? 'animate-spin' : ''}`} />
+                          刷新
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {showFinOverride && (
+                    <FinancialOverridePanel
+                      reports={activeReports}
+                      periodType={periodTab}
+                      isSaving={overrideFinancialMutation.isPending}
+                      errorMessage={
+                        overrideFinancialMutation.error instanceof Error
+                          ? overrideFinancialMutation.error.message
+                          : null
+                      }
+                      onSave={(payload) => overrideFinancialMutation.mutate(payload)}
+                      onClose={() => setShowFinOverride(false)}
+                    />
+                  )}
+
+                  {/* 6-Cell Latest-Period Metrics Grid */}
+                  {latestReport && (
+                    <div
+                      data-testid="fundamentals-kpi-grid"
+                      className="grid grid-cols-3 gap-2"
+                    >
+                      <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2">
+                        <div className="text-[10px] text-slate-400">营业收入</div>
+                        <div className="tabular-nums mt-0.5 text-[13px] font-bold text-ink-primary">
+                          {formatYuanYi(latestReport.revenue)}
+                        </div>
+                        <div
+                          className={`tabular-nums text-[10px] font-medium ${getAshareDeltaClass(
+                            latestReport.revenue_yoy,
+                          )}`}
+                        >
+                          同比 {formatPercent(latestReport.revenue_yoy, true, 1)}
                         </div>
                       </div>
-                      <div className="mt-1.5 font-semibold text-ink-primary">{ev.title}</div>
-                      <p className="mt-1 leading-relaxed text-ink-secondary">{ev.excerpt}</p>
+
+                      <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2">
+                        <div className="text-[10px] text-slate-400">归母净利润</div>
+                        <div className="tabular-nums mt-0.5 text-[13px] font-bold text-ink-primary">
+                          {formatYuanYi(latestReport.net_profit)}
+                        </div>
+                        <div
+                          className={`tabular-nums text-[10px] font-medium ${getAshareDeltaClass(
+                            latestReport.net_profit_yoy,
+                          )}`}
+                        >
+                          同比 {formatPercent(latestReport.net_profit_yoy, true, 1)}
+                        </div>
+                      </div>
+
+                      <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2">
+                        <div className="text-[10px] text-slate-400">销售毛利率</div>
+                        <div className="tabular-nums mt-0.5 text-[13px] font-bold text-ink-primary">
+                          {formatPercent(latestReport.gross_margin, false, 1)}
+                        </div>
+                        <div className="text-[10px] text-slate-400">盈利质量</div>
+                      </div>
+
+                      <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2">
+                        <div className="text-[10px] text-slate-400">销售净利率</div>
+                        <div className="tabular-nums mt-0.5 text-[13px] font-bold text-ink-primary">
+                          {formatPercent(latestReport.net_margin, false, 1)}
+                        </div>
+                        <div className="text-[10px] text-slate-400">净利水平</div>
+                      </div>
+
+                      <div
+                        title={
+                          latestReport.rd_ratio === null
+                            ? '该报告期未单独披露研发费用或暂无数据'
+                            : '研发费用占营业收入比例'
+                        }
+                        className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2"
+                      >
+                        <div className="text-[10px] text-slate-400">研发费用率</div>
+                        <div className="tabular-nums mt-0.5 text-[13px] font-bold text-ink-primary">
+                          {formatPercent(latestReport.rd_ratio, false, 2)}
+                        </div>
+                        <div className="text-[10px] text-slate-400">技术投入</div>
+                      </div>
+
+                      <div
+                        title={latestReport.roe === null ? '该报告期暂无 ROE 数据' : '净资产收益率 ROE'}
+                        className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2"
+                      >
+                        <div className="text-[10px] text-slate-400">ROE</div>
+                        <div className="tabular-nums mt-0.5 text-[13px] font-bold text-ink-primary">
+                          {formatPercent(latestReport.roe, false, 2)}
+                        </div>
+                        <div className="text-[10px] text-slate-400">资本回报</div>
+                      </div>
                     </div>
-                  ))}
-                </div>
-              </section>
-            )}
-          </div>
+                  )}
+
+                  {/* ECharts 4Q / 3Y Mini Bar Chart */}
+                  <FinancialMiniChart
+                    reports={activeReports}
+                    periodTab={periodTab}
+                    onPeriodTabChange={setPeriodTab}
+                    stockCode={data.stock_code}
+                    isSyncing={isSyncingFinancials}
+                    onSyncStockFinancials={onSyncStockFinancials}
+                  />
+                </section>
+              )}
+
+              {/* 6. Evidences */}
+              {data.evidences.length > 0 && (
+                <section>
+                  <div className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold text-ink-primary">
+                    <BookOpen className="h-3.5 w-3.5 text-slate-600" />
+                    可溯源研究证据（{data.evidences.length}）
+                  </div>
+                  <div className="space-y-2">
+                    {data.evidences.map((ev) => (
+                      <div
+                        key={ev.id}
+                        className="rounded-xl border border-slate-200/80 bg-white p-3 text-[11px]"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                            <Sparkles className="h-2.5 w-2.5 text-blue-600" />
+                            {SOURCE_LABEL[ev.source_type] ?? ev.source_type}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            {ev.published_date && (
+                              <span className="tabular-nums text-[10px] text-slate-400">
+                                {ev.published_date}
+                              </span>
+                            )}
+                            {ev.url && (
+                              <a
+                                href={ev.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-0.5 text-[10px] font-medium text-blue-600 hover:underline"
+                              >
+                                原文
+                                <ExternalLink className="h-2.5 w-2.5" />
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                        <div className="mt-1.5 font-semibold text-ink-primary">{ev.title}</div>
+                        <p className="mt-1 leading-relaxed text-ink-secondary">{ev.excerpt}</p>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
+          )}
         </>
       )}
     </aside>

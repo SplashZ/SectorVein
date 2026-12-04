@@ -261,6 +261,7 @@ def get_theme_entity_detail(slug: str, entity_id: int, db: Session = Depends(get
         if other:
             neighbors.append(
                 NeighborEntityOut(
+                    relation_id=rel.id,
                     entity_id=other.id,
                     name=other.name,
                     stock_code=other.stock_code,

@@ -14,8 +14,8 @@
 | **M0** | 规范与门禁落盘 | `DONE` | 4 份唯一事实源文档齐备；`validate_seed.py` 正负向自测全绿；Git 初始化提交 |
 | **M1** | 视觉样板与图谱穿透（视觉拍板关） | `DONE` | 后端骨架 + 11 家 A 股 + 1 非上市中继；路径穿透 Vitest 5/5 + API pytest 4/4；0 重叠/0 报错 + 浏览器高清截图已交付 |
 | **M2** | 详情抽屉与 AkShare 多源同步 | `DONE` | 6 大投研模块抽屉 + ECharts 近 4 季/3 年双 Tab；多源降级与异常韧性测试 9/9 + 实盘 11/11 同步 + 浏览器 0 报错/截图验收 |
-| **M3** | 前端编辑、手动锁定与快速建档闭环 | `NEXT` | CRUD + 多主题隔离 pytest；前端新增/修改/删边/手动覆盖财务 → F5 硬刷新持久化核对 |
-| **M4** | 华为昇腾 25–40 家全链条标的与终验 | `PENDING` | 全量标的通过 `validate_seed.py`；30+ 节点 0 重叠 & 抽屉防遮挡 DOM 断言；`scripts/dev.ps1` 冷启动冒烟 + 终验截图 |
+| **M3** | 前端编辑、手动锁定与快速建档闭环 | `DONE` | CRUD + 多主题隔离 + jys-chain 适配 pytest 14/14；浏览器 6 位代码建档/内联编辑/加边/财务锁定 → F5 硬刷新持久化与移出清理全通 |
+| **M4** | 华为昇腾 25–40 家全链条标的与终验 | `NEXT` | 全量标的通过 `validate_seed.py`；30+ 节点 0 重叠 & 抽屉防遮挡 DOM 断言；`scripts/dev.ps1` 冷启动冒烟 + 终验截图 |
 
 ---
 
@@ -51,12 +51,12 @@
 
 ---
 
-## M3：前端编辑与建档闭环 Checklist（待启动）
+## M3：前端编辑与建档闭环 Checklist（已完成）
 
-- [ ] 实现写接口（实体增改删、关系增删、财务手动覆盖/解锁、`jys-chain` 导入预览接口）
-- [ ] 实现详情内联编辑表单与“输入 6 位代码自动拉取建档”弹窗
-- [ ] 实现财务指标手动补录与防覆盖锁定 UI
-- [ ] 门禁通过：后端 CRUD + 级联 + 多主题隔离 `pytest`；浏览器新增/编辑/F5 硬刷新持久化闭环验证
+- [x] 实现写接口（实体增改删、关系增删、财务手动覆盖/解锁、6 位代码即时查询、`jys-chain` 导入预览/提交接口）
+- [x] 实现详情内联编辑表单与“输入 6 位代码自动拉取建档”弹窗（支持产品/壁垒/证据/连线完整维护）
+- [x] 实现财务指标手动补录与防覆盖锁定/解锁 UI
+- [x] 门禁通过：后端 CRUD + 级联 + 多主题隔离 + jys 适配 `pytest` (14/14)；浏览器新增/编辑/加边/财务锁定 → F5 硬刷新持久化闭环验证与截图验收
 
 ---
 
@@ -96,3 +96,10 @@
     - 实盘冒烟：11 家昇腾 A 股行情自动降级 `tencent_qt` 4.2s **11/11 成功**（泰嘉股份/川润股份负 PE 自动清洗为 `null`），近 4 季/3 年财报（含研发费用率）27.0s **11/11 成功**；
     - 前端：`npm run test --prefix frontend` → **14/14 PASSED**（含 `financialFormat.test.ts` ECharts 去噪与 UTC→本地时间断言）；`npm run build --prefix frontend`（`tsc --noEmit && vite build`）→ **0 报错**；
     - 浏览器实景 QA（`1440×900`，`http://127.0.0.1:5173/`）：`0` console error、`0` 4xx/5xx 失败、`13/13` 卡片 `0` 重叠、`华丰科技` 防遮挡留白 `144.6px`、实测 `近 4 季度` ↔ `近 3 年度` 切换、`川润股份` 负 PE 清洗 `—` 与绿色向下负净利柱、点击工具栏 `同步行情` 弹出自动降级成功 Toast 并刷新北京时间状态条。
+- **2026-12-04 · M3 前端编辑、手动锁定与快速建档闭环通过**：
+  - 后端写接口与适配：`backend/app/routers/mutations.py`（`GET /api/stocks/lookup/{code}`、`POST/PUT/DELETE /api/themes/{slug}/entities`、`POST/DELETE /api/themes/{slug}/relations`、`PUT /api/entities/{id}/financials` 锁定/解锁、`POST /api/themes/{slug}/import-jys`）与 `backend/app/services/jys_adapter.py`（支持 Mode A 离线标准化/缓存 JSON 与 Mode B `JysClient`，自动过滤 `fake_count > 0`、降级 `exaggerated_count > 0` 为 `UNVERIFIED`、区分 6 位 A 股与非上市实体）。
+  - 前端编辑闭环：`AddEntityModal.tsx`（输入 6 位代码自动拉取股票简称与实盘估值建档）、`EntityEditForm.tsx`（抽屉内联编辑定位/壁垒/产品/证据列表）、`StockDetailDrawer.tsx`（上下游关系边增删、二步确认移出主题）与 `FinancialOverridePanel.tsx`（财务手动补录与 `manual_override` 锁定/解锁）。
+  - 门禁全绿：
+    - 后端：`pytest backend/tests/ -v` → **14/14 PASSED**（含原子子表替换、核心锚点禁删、多主题隔离与非破坏性移出、财务锁定防覆盖/解锁恢复同步、`jys-chain` 假股过滤与夸大降级）；
+    - 前端：`npm run test --prefix frontend` → **16/16 PASSED**；`npm run build --prefix frontend`（`tsc --noEmit && vite build`）→ **0 报错**；
+    - 浏览器实景 F5 闭环 QA（`1440×900`，`http://127.0.0.1:5173/`）：`0` console error、`0` 4xx/5xx 失败；实测输入 `002463` 自动识别 `沪电股份` 实盘估值并入图（13→14 卡片 0 重叠）→ 内联修改壁垒 → 新增 `沪电股份→神州数码` 边并穿透下游 `科华数据` → 手动补录并锁定 `2026Q3`（`45.68亿 / 9.12亿 / 含锁定`）→ F5 硬刷新 100% 持久化 → UI 移出清理恢复 13 卡片。

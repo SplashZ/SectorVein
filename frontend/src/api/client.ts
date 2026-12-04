@@ -1,4 +1,17 @@
-import type { EntityDetail, SyncLog, SyncStatus, ThemeGraph, ThemeSummary } from '../types/graph';
+import type {
+  EntityCreatePayload,
+  EntityDetail,
+  EntityUpdatePayload,
+  FinancialOverridePayload,
+  FinancialReport,
+  GraphEdgeData,
+  RelationCreatePayload,
+  StockLookupResult,
+  SyncLog,
+  SyncStatus,
+  ThemeGraph,
+  ThemeSummary,
+} from '../types/graph';
 
 const API_BASE = '/api';
 
@@ -11,8 +24,17 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     },
   });
   if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    throw new Error(`API ${path} failed (${res.status}): ${text}`);
+    let detail = '';
+    try {
+      const parsed = await res.json();
+      detail = typeof parsed?.detail === 'string' ? parsed.detail : JSON.stringify(parsed);
+    } catch {
+      detail = await res.text().catch(() => '');
+    }
+    throw new Error(detail || `API ${path} failed (${res.status})`);
+  }
+  if (res.status === 204) {
+    return undefined as T;
   }
   return (await res.json()) as T;
 }
@@ -48,6 +70,60 @@ export function triggerMarketSync(payload: SyncTriggerPayload = {}): Promise<Syn
 export function triggerFinancialsSync(payload: SyncTriggerPayload = {}): Promise<SyncLog> {
   return requestJson<SyncLog>('/sync/financials', {
     method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function lookupStock(stockCode: string): Promise<StockLookupResult> {
+  return requestJson<StockLookupResult>(`/stocks/lookup/${encodeURIComponent(stockCode.trim())}`);
+}
+
+export function createThemeEntity(slug: string, payload: EntityCreatePayload): Promise<EntityDetail> {
+  return requestJson<EntityDetail>(`/themes/${encodeURIComponent(slug)}/entities`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateThemeEntity(
+  slug: string,
+  entityId: number,
+  payload: EntityUpdatePayload,
+): Promise<EntityDetail> {
+  return requestJson<EntityDetail>(`/themes/${encodeURIComponent(slug)}/entities/${entityId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteThemeEntity(slug: string, entityId: number): Promise<void> {
+  return requestJson<void>(`/themes/${encodeURIComponent(slug)}/entities/${entityId}`, {
+    method: 'DELETE',
+  });
+}
+
+export function createThemeRelation(
+  slug: string,
+  payload: RelationCreatePayload,
+): Promise<GraphEdgeData> {
+  return requestJson<GraphEdgeData>(`/themes/${encodeURIComponent(slug)}/relations`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteThemeRelation(slug: string, relationId: number): Promise<void> {
+  return requestJson<void>(`/themes/${encodeURIComponent(slug)}/relations/${relationId}`, {
+    method: 'DELETE',
+  });
+}
+
+export function upsertManualFinancial(
+  entityId: number,
+  payload: FinancialOverridePayload,
+): Promise<FinancialReport> {
+  return requestJson<FinancialReport>(`/entities/${entityId}/financials`, {
+    method: 'PUT',
     body: JSON.stringify(payload),
   });
 }

@@ -12,7 +12,8 @@ import {
 import { StockDetailDrawer } from './components/drawer/StockDetailDrawer';
 import { SupplyChainCanvas } from './components/graph/SupplyChainCanvas';
 import { TopToolbar } from './components/layout/TopToolbar';
-import type { GraphNodeData, QuickFilter, SyncLog } from './types/graph';
+import { AddEntityModal } from './components/modals/AddEntityModal';
+import type { EntityDetail, GraphNodeData, QuickFilter, SyncLog } from './types/graph';
 import { formatSyncTimestamp } from './utils/financialFormat';
 import { MAX_VISIBLE_PER_SEGMENT, makeSegmentKey } from './utils/graphLayout';
 import { computeHighlightState, filterGraph } from './utils/graphTraversal';
@@ -31,6 +32,11 @@ export function App() {
   const [expandedSegments, setExpandedSegments] = useState<Set<string>>(() => new Set());
   const [resetSignal, setResetSignal] = useState(0);
   const [toast, setToast] = useState<ToastNotice | null>(null);
+  const [showAddModal, setShowAddModal] = useState(false);
+
+  const handleNotify = useCallback((tone: ToastNotice['tone'], text: string) => {
+    setToast({ tone, text });
+  }, []);
 
   useEffect(() => {
     if (!toast) return;
@@ -181,6 +187,20 @@ export function App() {
     [financialsSyncMutation],
   );
 
+  const handleEntityCreated = useCallback(
+    async (created: EntityDetail) => {
+      setShowAddModal(false);
+      await queryClient.invalidateQueries({ queryKey: ['theme-graph', DEFAULT_THEME_SLUG] });
+      setFilter('ALL');
+      setSelectedEntityId(created.entity_id);
+      setToast({
+        tone: 'success',
+        text: `已建档入图：${created.name}${created.stock_code ? ` (${created.stock_code})` : ''}`,
+      });
+    },
+    [queryClient],
+  );
+
   const marketLog = syncStatus?.market ?? null;
   const finLog = syncStatus?.financials ?? null;
   const hasSyncAlert =
@@ -224,6 +244,7 @@ export function App() {
         onFilterChange={setFilter}
         onSelectNode={handleSelectEntity}
         onResetView={handleResetView}
+        onOpenAddEntity={() => setShowAddModal(true)}
         onSyncMarket={handleSyncAllMarket}
         onSyncFinancials={handleSyncAllFinancials}
       />
@@ -323,8 +344,20 @@ export function App() {
             isSyncingFinancials={financialsSyncMutation.isPending}
             onSyncStockMarket={handleSyncStockMarket}
             onSyncStockFinancials={handleSyncStockFinancials}
+            onNotify={handleNotify}
+            onEntityDeleted={() => setSelectedEntityId(null)}
             onClose={() => setSelectedEntityId(null)}
             onSelectEntity={handleSelectEntity}
+          />
+        )}
+
+        {showAddModal && (
+          <AddEntityModal
+            themeSlug={graph.theme.slug}
+            coreEntityId={graph.theme.core_entity_id}
+            nodes={graph.nodes}
+            onClose={() => setShowAddModal(false)}
+            onCreated={handleEntityCreated}
           />
         )}
       </main>

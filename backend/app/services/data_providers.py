@@ -660,3 +660,51 @@ def default_financial_providers() -> list[FinancialDataProvider]:
         SinaFinancialProvider(),
         BaostockFinancialProvider(),
     ]
+
+
+def lookup_stock_profile(stock_code: str) -> tuple[str | None, MarketQuoteRecord | None]:
+    """Quickly fetch an A-share stock's official short name + latest quote via Tencent qt endpoint."""
+    code = stock_code.strip()
+    if len(code) != 6 or not code.isdigit():
+        return None, None
+    symbol = f"{stock_code_to_market_prefix(code)}{code}"
+    url = f"https://qt.gtimg.cn/q={symbol}"
+    try:
+        with cn_data_network_context():
+            resp = requests.get(
+                url,
+                timeout=8,
+                headers={"User-Agent": "Mozilla/5.0", "Referer": "https://gu.qq.com/"},
+            )
+            resp.raise_for_status()
+        for line in resp.text.splitlines():
+            if '="' not in line or "~" not in line:
+                continue
+            payload = line.split('="', 1)[1].rstrip('";')
+            parts = payload.split("~")
+            if len(parts) < 47:
+                continue
+            name = parts[1].strip() or None
+            raw_ts = parts[30].strip() if len(parts) > 30 else ""
+            trade_date = (
+                f"{raw_ts[:4]}-{raw_ts[4:6]}-{raw_ts[6:8]}"
+                if len(raw_ts) >= 8 and raw_ts[:8].isdigit()
+                else date.today().isoformat()
+            )
+            close_price = clean_float(parts[3], allow_negative=False, allow_zero=False, round_digits=2) or clean_float(
+                parts[4], allow_negative=False, allow_zero=False, round_digits=2
+            )
+            quote = MarketQuoteRecord(
+                stock_code=code,
+                trade_date=trade_date,
+                close_price=close_price,
+                pct_chg=clean_float(parts[32], allow_negative=True, round_digits=2),
+                total_mv=clean_float(parts[45], allow_negative=False, allow_zero=False, round_digits=2),
+                pe_ttm=clean_float(parts[39], allow_negative=False, allow_zero=False, round_digits=2),
+                pb=clean_float(parts[46], allow_negative=False, allow_zero=False, round_digits=2),
+                data_source="tencent_qt",
+            )
+            return name, quote
+    except Exception as exc:
+        logger.warning("Quick stock lookup failed for %s: %s", code, exc)
+    return None, None
