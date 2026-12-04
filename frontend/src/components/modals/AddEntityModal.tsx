@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { CheckCircle2, Loader2, Plus, Search, X } from 'lucide-react';
 import { createThemeEntity, lookupStock } from '../../api/client';
@@ -54,7 +54,6 @@ export function AddEntityModal({
   const [productName, setProductName] = useState('');
   const [targetCustomer, setTargetCustomer] = useState('华为昇腾');
   const [marketShare, setMarketShare] = useState('');
-  const [productDesc, setProductDesc] = useState('');
 
   const [evidenceSource, setEvidenceSource] = useState('ANNOUNCEMENT');
   const [evidenceTitle, setEvidenceTitle] = useState('');
@@ -64,6 +63,7 @@ export function AddEntityModal({
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [isLookingUp, setIsLookingUp] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const lookupSeqRef = useRef(0);
 
   const existingSegments = useMemo(() => {
     const set = new Set<string>();
@@ -79,10 +79,12 @@ export function AddEntityModal({
       setLookupError('请输入 6 位数字 A 股代码');
       return;
     }
+    const reqId = ++lookupSeqRef.current;
     setIsLookingUp(true);
     setLookupError(null);
     try {
       const res = await lookupStock(cleaned);
+      if (reqId !== lookupSeqRef.current) return;
       setLookupResult(res);
       if (res.name) setName(res.name);
       if (res.industry) setIndustry(res.industry);
@@ -90,9 +92,12 @@ export function AddEntityModal({
         setLookupError('未查到该代码的公开简称，请检查代码或手动填写名称');
       }
     } catch (err) {
+      if (reqId !== lookupSeqRef.current) return;
       setLookupError(err instanceof Error ? err.message : '代码查询失败');
     } finally {
-      setIsLookingUp(false);
+      if (reqId === lookupSeqRef.current) {
+        setIsLookingUp(false);
+      }
     }
   };
 
@@ -103,6 +108,8 @@ export function AddEntityModal({
     if (/^\d{6}$/.test(cleaned)) {
       void runLookup(cleaned);
     } else {
+      lookupSeqRef.current += 1;
+      setIsLookingUp(false);
       setLookupResult(null);
       setLookupError(null);
     }
@@ -141,7 +148,7 @@ export function AddEntityModal({
             product_name: productName.trim(),
             target_customer: targetCustomer.trim() || '华为昇腾',
             market_share: marketShare.trim() || '核心供应商（待草根调研补充精确份额）',
-            description: productDesc.trim() || `${name.trim()}面向昇腾产业链供应的${productName.trim()}。`,
+            description: `${name.trim()}面向昇腾产业链供应的${productName.trim()}。`,
           },
         ]
       : [];
@@ -540,8 +547,6 @@ export function AddEntityModal({
               className={INPUT_CLASS}
             />
           </div>
-
-          {productDesc && <input type="hidden" value={productDesc} onChange={(e) => setProductDesc(e.target.value)} />}
 
           {submitError && (
             <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700">

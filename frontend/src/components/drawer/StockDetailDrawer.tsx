@@ -133,6 +133,7 @@ export function StockDetailDrawer({
   const [periodTab, setPeriodTab] = useState<FinancialPeriodTab>('QUARTER');
   const [isEditing, setIsEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDelRelId, setConfirmDelRelId] = useState<number | null>(null);
   const [showAddRelation, setShowAddRelation] = useState(false);
   const [showFinOverride, setShowFinOverride] = useState(false);
 
@@ -147,6 +148,7 @@ export function StockDetailDrawer({
   useEffect(() => {
     setIsEditing(false);
     setConfirmDelete(false);
+    setConfirmDelRelId(null);
     setShowAddRelation(false);
     setShowFinOverride(false);
     setRelOtherId('');
@@ -694,16 +696,32 @@ export function StockDetailDrawer({
                           <span className="font-medium text-ink-primary">{nb.name}</span>
                           <span className="text-[10px] text-slate-400">· {nb.edge_label}</span>
                         </button>
-                        <button
-                          type="button"
-                          data-testid={`delete-relation-${nb.relation_id}`}
-                          disabled={deleteRelationMutation.isPending}
-                          onClick={() => deleteRelationMutation.mutate(nb.relation_id)}
-                          title={`删除与 ${nb.name} 的此条连线`}
-                          className="ml-1 rounded-full p-0.5 text-slate-300 transition hover:bg-red-50 hover:text-red-600"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
+                        {confirmDelRelId === nb.relation_id ? (
+                          <button
+                            type="button"
+                            data-testid={`confirm-delete-relation-${nb.relation_id}`}
+                            disabled={deleteRelationMutation.isPending}
+                            onClick={() => {
+                              setConfirmDelRelId(null);
+                              deleteRelationMutation.mutate(nb.relation_id);
+                            }}
+                            onBlur={() => setConfirmDelRelId(null)}
+                            className="ml-1 rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-semibold text-white transition hover:bg-red-700"
+                          >
+                            确认删?
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            data-testid={`delete-relation-${nb.relation_id}`}
+                            disabled={deleteRelationMutation.isPending}
+                            onClick={() => setConfirmDelRelId(nb.relation_id)}
+                            title={`删除与 ${nb.name} 的此条连线`}
+                            className="ml-1 rounded-full p-0.5 text-slate-300 transition hover:bg-red-50 hover:text-red-600"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -823,6 +841,7 @@ export function StockDetailDrawer({
 
                   {showFinOverride && (
                     <FinancialOverridePanel
+                      key={`${entityId}-${periodTab}`}
                       reports={activeReports}
                       periodType={periodTab}
                       isSaving={overrideFinancialMutation.isPending}

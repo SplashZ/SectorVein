@@ -13,6 +13,20 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (id.includes('echarts') || id.includes('zrender')) return 'vendor-echarts';
+          if (id.includes('@xyflow') || id.includes('d3-')) return 'vendor-xyflow';
+          if (id.includes('pinyin-pro')) return 'vendor-pinyin';
+          if (id.includes('@tanstack') || id.includes('lucide-react')) return 'vendor-ui';
+          return 'vendor-react';
+        },
+      },
+    },
+  },
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],

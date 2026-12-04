@@ -1,4 +1,4 @@
-import type { EChartsOption } from 'echarts';
+import type { EChartsCoreOption } from 'echarts/core';
 import type { FinancialReport } from '../types/graph';
 
 export function formatYuanYi(val: number | null | undefined, digits = 2): string {
@@ -66,7 +66,7 @@ function escapeHtml(text: string): string {
  * - Revenue bar: #3B82F6 rounded [4,4,0,0]
  * - Net profit bar: #0EA5E9 rounded [4,4,0,0] (>=0) or soft emerald #10B981 rounded [0,0,4,4] (<0)
  */
-export function buildFinancialChartOption(reports: FinancialReport[]): EChartsOption {
+export function buildFinancialChartOption(reports: FinancialReport[]): EChartsCoreOption {
   const categories = reports.map((r) => r.report_period);
   const revenueData = reports.map((r) => ({
     value: r.revenue,

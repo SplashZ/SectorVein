@@ -447,3 +447,37 @@ def test_jys_import_adapter_preview_filtering_and_commit(db_ctx):
     graph_after = client.get("/api/themes/huawei-ascend/graph").json()
     codes = {n["stock_code"] for n in graph_after["nodes"] if n["stock_code"]}
     assert {"002463", "603019"}.issubset(codes)
+
+
+def test_financial_period_validation_and_sync_reentrancy_lock(db_ctx):
+    SessionFactory, client = db_ctx
+    graph = client.get("/api/themes/huawei-ascend/graph").json()
+    szsm_id = next(n["entity_id"] for n in graph["nodes"] if n["stock_code"] == "000034")
+
+    # Mismatched period_type vs report_period must be rejected (422)
+    bad_annual = client.put(
+        f"/api/entities/{szsm_id}/financials",
+        json={"report_period": "2026Q3", "period_type": "ANNUAL", "revenue": 100.0},
+    )
+    assert bad_annual.status_code == 422
+
+    bad_format = client.put(
+        f"/api/entities/{szsm_id}/financials",
+        json={"report_period": "2026-Q3", "period_type": "QUARTER", "revenue": 100.0},
+    )
+    assert bad_format.status_code == 422
+
+    # Concurrent market sync lock returns 409 Conflict
+    assert sync_service._MARKET_SYNC_LOCK.acquire(blocking=False)
+    try:
+        conflict_res = client.post("/api/sync/market", json={})
+        assert conflict_res.status_code == 409
+    finally:
+        sync_service._MARKET_SYNC_LOCK.release()
+
+    # Verify SQLite WAL mode is enabled on file-backed DB
+    with SessionFactory() as db:
+        from sqlalchemy import text
+
+        mode = db.execute(text("PRAGMA journal_mode")).scalar()
+        assert str(mode).lower() == "wal"

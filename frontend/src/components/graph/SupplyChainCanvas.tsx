@@ -13,7 +13,7 @@ import {
 } from '@xyflow/react';
 import { Compass, Map as MapIcon } from 'lucide-react';
 import type { GraphEdgeData, GraphNodeData, ThemeLayer } from '../../types/graph';
-import { computeWidescreenBandLayout } from '../../utils/graphLayout';
+import { CARD_WIDTH, computeWidescreenBandLayout } from '../../utils/graphLayout';
 import type { HighlightResult } from '../../utils/graphTraversal';
 import { ZOOM_LOD_PRESETS, getZoomLod, type ZoomLod } from '../../utils/zoomLod';
 import { BandBackdropNode, SegmentBackdropNode } from './BackdropNodes';
@@ -156,7 +156,7 @@ export function SupplyChainCanvas({
       const usableW = selectedEntityId !== null ? Math.max(viewW - DRAWER_WIDTH, 360) : viewW;
 
       if (targetLod === 'standard' && selectedEntityId === null) {
-        fitView({ padding: 0.06, duration: 380, minZoom: 0.76, maxZoom: 0.96 });
+        fitView({ padding: 0.06, duration: 380, minZoom: 0.58, maxZoom: 0.96 });
         return;
       }
 
@@ -272,8 +272,8 @@ export function SupplyChainCanvas({
           layerCode: entity.layer_code,
           x: 0,
           y: 0,
-          width: 214,
-          height: 88,
+          width: CARD_WIDTH,
+          height: 114,
         };
         const isSelected = selectedEntityId === entity.entity_id;
         const isHighlighted = highlight.highlightedNodeIds.has(entity.entity_id);
@@ -467,7 +467,20 @@ export function SupplyChainCanvas({
 
     frameSelection(360);
 
-    const observer = new ResizeObserver(() => frameSelection(0));
+    const initialRect = container.getBoundingClientRect();
+    let lastW = Math.round(initialRect.width);
+    let lastH = Math.round(initialRect.height);
+
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const nextW = Math.round(entry.contentRect.width);
+      const nextH = Math.round(entry.contentRect.height);
+      if (nextW === lastW && nextH === lastH) return;
+      lastW = nextW;
+      lastH = nextH;
+      frameSelection(0);
+    });
     observer.observe(container);
     return () => observer.disconnect();
   }, [selectedEntityId, highlight.highlightedNodeIds, layout, setViewport]);

@@ -176,11 +176,12 @@ export function computeHighlightState(
     if (dist.has(coreEntityId)) {
       const shortestLen = dist.get(coreEntityId)!;
       const seenPathKeys = new Set<string>();
-      // Reconstruct all shortest paths without cycles
+      const MAX_CORE_PATHS = 20;
+      // Reconstruct shortest paths without cycles (capped for dense multi-hop graphs)
       const pathStack: Array<{ node: number; path: number[]; edgeIds: number[] }> = [
         { node: selectedEntityId, path: [selectedEntityId], edgeIds: [] },
       ];
-      while (pathStack.length > 0) {
+      while (pathStack.length > 0 && corePaths.length < MAX_CORE_PATHS) {
         const frame = pathStack.pop()!;
         if (frame.node === coreEntityId) {
           const key = frame.path.join('-');

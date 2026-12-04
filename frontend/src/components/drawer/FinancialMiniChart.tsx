@@ -1,8 +1,13 @@
 import { useEffect, useRef } from 'react';
-import * as echarts from 'echarts';
+import { BarChart } from 'echarts/charts';
+import { GridComponent, TooltipComponent } from 'echarts/components';
+import * as echarts from 'echarts/core';
+import { CanvasRenderer } from 'echarts/renderers';
 import { BarChart3, Lock, RefreshCw } from 'lucide-react';
 import type { FinancialReport } from '../../types/graph';
 import { buildFinancialChartOption } from '../../utils/financialFormat';
+
+echarts.use([BarChart, GridComponent, TooltipComponent, CanvasRenderer]);
 
 export type FinancialPeriodTab = 'QUARTER' | 'ANNUAL';
 

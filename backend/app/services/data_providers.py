@@ -489,7 +489,11 @@ class SinaFinancialProvider:
         if df is None or df.empty or "指标" not in df.columns:
             return []
 
-        date_cols = [c for c in df.columns if len(str(c)) == 8 and str(c).isdigit()]
+        date_cols = sorted(
+            [c for c in df.columns if len(str(c)) == 8 and str(c).isdigit()],
+            key=str,
+            reverse=True,
+        )
         if not date_cols:
             return []
 

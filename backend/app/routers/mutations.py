@@ -621,16 +621,26 @@ def import_from_jys_chain(
             if theme.core_entity_id and theme.core_entity_id != ent.id:
                 src_id = theme.core_entity_id if cand.layer_code == "downstream" else ent.id
                 dst_id = ent.id if cand.layer_code == "downstream" else theme.core_entity_id
-                db.add(
-                    ThemeRelation(
-                        theme_id=theme.id,
-                        source_entity_id=src_id,
-                        target_entity_id=dst_id,
-                        relation_type="ECOSYSTEM" if cand.layer_code == "downstream" else "DIRECT_SUPPLY",
-                        edge_label=cand.sub_segment[:24],
-                        strength="NORMAL",
+                rel_type = "ECOSYSTEM" if cand.layer_code == "downstream" else "DIRECT_SUPPLY"
+                existing_rel = db.scalar(
+                    select(ThemeRelation).where(
+                        ThemeRelation.theme_id == theme.id,
+                        ThemeRelation.source_entity_id == src_id,
+                        ThemeRelation.target_entity_id == dst_id,
+                        ThemeRelation.relation_type == rel_type,
                     )
                 )
+                if existing_rel is None:
+                    db.add(
+                        ThemeRelation(
+                            theme_id=theme.id,
+                            source_entity_id=src_id,
+                            target_entity_id=dst_id,
+                            relation_type=rel_type,
+                            edge_label=cand.sub_segment[:24],
+                            strength="NORMAL",
+                        )
+                    )
 
             if cand.stock_code:
                 existing_codes.add(cand.stock_code)

@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import json
 import logging
+import threading
 import time
 from typing import Sequence
 
@@ -25,6 +26,13 @@ from .data_providers import (
 )
 
 logger = logging.getLogger(__name__)
+
+_MARKET_SYNC_LOCK = threading.Lock()
+_FINANCIALS_SYNC_LOCK = threading.Lock()
+
+
+class SyncInProgressError(RuntimeError):
+    """Raised when a concurrent sync of the same type is already running."""
 
 
 def _utcnow() -> datetime:
@@ -83,6 +91,26 @@ def sync_market_snapshots(
     providers: Sequence[MarketDataProvider] | None = None,
 ) -> SyncLogOut:
     """Sync latest A-share daily quotes & valuations using multi-source fallback."""
+    if not _MARKET_SYNC_LOCK.acquire(blocking=False):
+        raise SyncInProgressError("行情同步正在进行中，请等待本次任务完成后再试")
+    try:
+        return _sync_market_snapshots_impl(
+            db,
+            theme_slug=theme_slug,
+            stock_codes=stock_codes,
+            providers=providers,
+        )
+    finally:
+        _MARKET_SYNC_LOCK.release()
+
+
+def _sync_market_snapshots_impl(
+    db: Session,
+    *,
+    theme_slug: str | None = None,
+    stock_codes: Sequence[str] | None = None,
+    providers: Sequence[MarketDataProvider] | None = None,
+) -> SyncLogOut:
     started_at = _utcnow()
     entities = _resolve_target_a_shares(db, theme_slug=theme_slug, stock_codes=stock_codes)
     code_to_entity = {e.stock_code: e for e in entities if e.stock_code}
@@ -233,6 +261,30 @@ def sync_financial_reports(
     max_retries: int = 1,
 ) -> SyncLogOut:
     """Sync latest 4 quarterly + 3 annual reports per stock with isolation and manual_override lock."""
+    if not _FINANCIALS_SYNC_LOCK.acquire(blocking=False):
+        raise SyncInProgressError("财报同步正在进行中，请等待本次任务完成后再试")
+    try:
+        return _sync_financial_reports_impl(
+            db,
+            theme_slug=theme_slug,
+            stock_codes=stock_codes,
+            providers=providers,
+            delay_seconds=delay_seconds,
+            max_retries=max_retries,
+        )
+    finally:
+        _FINANCIALS_SYNC_LOCK.release()
+
+
+def _sync_financial_reports_impl(
+    db: Session,
+    *,
+    theme_slug: str | None = None,
+    stock_codes: Sequence[str] | None = None,
+    providers: Sequence[FinancialDataProvider] | None = None,
+    delay_seconds: float | None = None,
+    max_retries: int = 1,
+) -> SyncLogOut:
     started_at = _utcnow()
     entities = _resolve_target_a_shares(db, theme_slug=theme_slug, stock_codes=stock_codes)
     provider_list = list(providers) if providers is not None else default_financial_providers()

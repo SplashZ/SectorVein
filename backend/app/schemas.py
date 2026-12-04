@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 from datetime import datetime
+import re
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+_QUARTER_PERIOD_RE = re.compile(r"^\d{4}Q[1-4]$")
+_ANNUAL_PERIOD_RE = re.compile(r"^\d{4}FY$")
 
 
 class _Schema(BaseModel):
@@ -267,6 +271,16 @@ class FinancialOverrideIn(BaseModel):
     rd_ratio: float | None = None
     roe: float | None = None
     manual_override: bool = True
+
+    @model_validator(mode="after")
+    def _validate_period_format(self) -> FinancialOverrideIn:
+        normalized = self.report_period.strip().upper()
+        if self.period_type == "QUARTER" and not _QUARTER_PERIOD_RE.match(normalized):
+            raise ValueError("季度报告期格式必须为 YYYYQ1~YYYYQ4（例如 2026Q3）")
+        if self.period_type == "ANNUAL" and not _ANNUAL_PERIOD_RE.match(normalized):
+            raise ValueError("年度报告期格式必须为 YYYYFY（例如 2025FY）")
+        self.report_period = normalized
+        return self
 
 
 class StockLookupOut(_Schema):
