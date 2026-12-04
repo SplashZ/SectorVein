@@ -62,6 +62,24 @@
       "status_tier": "CORE_LEADER"
     },
     {
+      "key": "huanghe-relay",
+      "entity_type": "UNLISTED",
+      "stock_code": null,
+      "name": "黄河信产",
+      "industry": "AI服务器整机",
+      "layer_code": "midstream",
+      "sub_segment": "非上市整机中继",
+      "relation_tier": "DIRECT",
+      "credibility": "CONFIRMED",
+      "status_tier": "KEY_PLAYER",
+      "moat_tags": [
+        "昇腾部件伙伴认证级",
+        "中原算力整机核心基地"
+      ],
+      "tech_barrier_md": "华为鲲鹏与昇腾生态认证级整机伙伴，依托河南许昌产线承接区域政企、运营商及行业国产算力服务器整机制造交付。",
+      "revenue_exposure": "非上市昇腾整机伙伴（用于承接上市公司股权参股穿透路径）"
+    },
+    {
       "key": "688629",
       "entity_type": "A_SHARE",
       "stock_code": "688629",
@@ -112,7 +130,7 @@
       "name": "深南电路",
       "industry": "印制电路板 · 封装基板",
       "layer_code": "upstream",
-      "sub_segment": "高频高速PCB",
+      "sub_segment": "PCB·CCL·ABF载板",
       "relation_tier": "DIRECT",
       "credibility": "CONFIRMED",
       "moat_tags": [
@@ -156,7 +174,7 @@
       "name": "泰嘉股份",
       "industry": "电力电子 · 服务器电源",
       "layer_code": "upstream",
-      "sub_segment": "服务器电源",
+      "sub_segment": "服务器电源与DrMOS",
       "relation_tier": "DIRECT",
       "credibility": "HIGH",
       "moat_tags": [
@@ -265,7 +283,7 @@
           "published_date": "2026-12-03"
         }
       ],
-      "status_tier": "KEY_PLAYER"
+      "status_tier": "CORE_LEADER"
     },
     {
       "key": "000034",
@@ -436,7 +454,7 @@
       "name": "科大讯飞",
       "industry": "人工智能 · 大模型与行业应用",
       "layer_code": "downstream",
-      "sub_segment": "昇腾应用软件",
+      "sub_segment": "昇腾应用软件与大模型",
       "relation_tier": "DIRECT",
       "credibility": "CONFIRMED",
       "moat_tags": [
@@ -473,7 +491,7 @@
       "name": "科华数据",
       "industry": "数据中心 · 智算基建与电源",
       "layer_code": "downstream",
-      "sub_segment": "智算中心基建",
+      "sub_segment": "智算中心与算力运营",
       "relation_tier": "DIRECT",
       "credibility": "HIGH",
       "moat_tags": [
@@ -502,6 +520,1697 @@
         }
       ],
       "status_tier": "KEY_PLAYER"
+    },
+    {
+      "key": "002897",
+      "entity_type": "A_SHARE",
+      "stock_code": "002897",
+      "name": "意华股份",
+      "industry": "电子元件 · 高速连接器",
+      "layer_code": "upstream",
+      "sub_segment": "高速连接器",
+      "relation_tier": "DIRECT",
+      "status_tier": "KEY_PLAYER",
+      "credibility": "CONFIRMED",
+      "moat_tags": [
+        "800G高速连接器量产",
+        "SFP/QSFP光电笼子龙头",
+        "华为长期核心客户"
+      ],
+      "tech_barrier_md": "长期深耕高速通讯 I/O 连接器（SFP/QSFP/OSFP 系列），掌握高频信号完整性设计与精密冲压注塑工艺，800G 高速连接器已实现批量供货。",
+      "revenue_exposure": "高速通讯连接器为公司核心高毛利板块，直接受益于 AI 集群与超节点交换互联速率升级。",
+      "jys_logic": "800G连接器产品已批量供货；华为是公司的重要客户",
+      "products": [
+        {
+          "product_name": "800G/400G 高速通讯 I/O 连接器与光电笼子",
+          "target_customer": "华为及头部数通设备厂商",
+          "market_share": "国内高速通讯 I/O 连接器第一梯队主力供应商（待草根调研补充精确份额）",
+          "description": "用于昇腾超节点交换机与服务器面板的高速光模块接口笼子及精密电连接组件。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "ANNOUNCEMENT",
+          "title": "定期报告及互动易高速连接器量产披露",
+          "url": "",
+          "excerpt": "公司 800G 高速连接器产品已批量供货，华为为公司长期重要通讯客户。",
+          "published_date": "2026-08-29"
+        },
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（高速连接器）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "800G连接器产品已批量供货；华为是公司的重要客户",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "002179",
+      "entity_type": "A_SHARE",
+      "stock_code": "002179",
+      "name": "中航光电",
+      "industry": "电子元件 · 光电互联",
+      "layer_code": "upstream",
+      "sub_segment": "高速连接器",
+      "relation_tier": "DIRECT",
+      "status_tier": "KEY_PLAYER",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "军工+通讯高端连接器龙头",
+        "液冷快接头全套方案",
+        "高可靠高速背板能力"
+      ],
+      "tech_barrier_md": "国内高端光电连接器与液冷互联综合龙头，具备高速背板连接器、光模块互联及液冷快速断开接头（UQD）一体化正向设计能力，可靠性指标行业领先。",
+      "revenue_exposure": "通讯与数据中心业务为公司重要民品增长极，同步受益于高速互联与液冷快接头放量。",
+      "jys_logic": "公司与华为有合作关系,配套产品主要包括电连接器、光连接器、光缆组件等",
+      "products": [
+        {
+          "product_name": "高速电/光连接器、光缆组件及液冷快接头",
+          "target_customer": "华为及国内头部服务器与算力设备厂",
+          "market_share": "国内高端光电及液冷连接器龙头之一（待调研补充昇腾单链精确份额）",
+          "description": "为高密算力机柜提供低插损光电互联组件及防漏液液冷快速接头。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（连接器环节）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "公司与华为保持长期合作关系，配套产品主要包括电连接器、光连接器及光缆组件等。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "688800",
+      "entity_type": "A_SHARE",
+      "stock_code": "688800",
+      "name": "瑞可达",
+      "industry": "电子元件 · 连接器系统",
+      "layer_code": "upstream",
+      "sub_segment": "高速连接器",
+      "relation_tier": "DIRECT",
+      "status_tier": "KEY_PLAYER",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "板对板/高速连接器系统",
+        "通讯+算力双轮驱动",
+        "大客户批量交付口碑"
+      ],
+      "tech_barrier_md": "国内连接器系统领先厂商，在射频/高速板对板连接器、AI 服务器电源与高速互联组件上拥有全流程精密模具及自动化组装能力，已实现向头部通讯客户批量交付。",
+      "revenue_exposure": "通信及 AI 算力连接器为重要拓展板块，受益于国产超节点内部互联密度提升。",
+      "jys_logic": "公司是国内连接器系统行业领先的供应商之一,公司与H公司有重要合作和批量供货",
+      "products": [
+        {
+          "product_name": "高速板对板连接器及 AI 服务器互联线束系统",
+          "target_customer": "华为及国内通讯/算力设备厂商",
+          "market_share": "国内连接器系统头部供应商之一（待调研补充单链精确份额）",
+          "description": "用于 AI 服务器机柜内部高速信号及高电流电源分配的连接器与线缆总成。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（连接器环节）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "公司为国内连接器系统行业领先供应商之一，与华为存在重要合作和批量供货。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "002025",
+      "entity_type": "A_SHARE",
+      "stock_code": "002025",
+      "name": "航天电器",
+      "industry": "电子元件 · 高端连接器",
+      "layer_code": "upstream",
+      "sub_segment": "高速连接器",
+      "relation_tier": "DIRECT",
+      "status_tier": "ELASTIC",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "华旃高速背板技术积累",
+        "高可靠军民融合制造",
+        "切入昇腾950供应链"
+      ],
+      "tech_barrier_md": "依托航天系高可靠精密互联技术积淀，旗下子公司华旃电子具备高速背板连接器正向设计与精密制造能力，进入国产新一代 AI 服务器高速背板供应体系。",
+      "revenue_exposure": "特种连接器为基本盘，民用高速数通与算力背板连接器带来显著边际弹性。",
+      "jys_logic": "子公司华旃进入昇腾950高速背板连接器供应链。预计华旃至少是三供角色",
+      "products": [
+        {
+          "product_name": "高速背板连接器（子公司华旃）",
+          "target_customer": "华为昇腾超节点供应链",
+          "market_share": "昇腾高速背板连接器重要入围供应商（待草根调研补充精确份额）",
+          "description": "用于新一代昇腾算力节点间高带宽背板信号互联的高可靠连接器组件。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（连接器环节）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "子公司华旃进入昇腾 950 高速背板连接器供应链体系。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "601137",
+      "entity_type": "A_SHARE",
+      "stock_code": "601137",
+      "name": "博威合金",
+      "industry": "有色金属 · 精密铜合金材料",
+      "layer_code": "upstream",
+      "sub_segment": "高速连接器",
+      "relation_tier": "INDIRECT",
+      "status_tier": "ELASTIC",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "高速连接器高端铜合金材料",
+        "高导高强抗应力松弛",
+        "进口替代核心材料"
+      ],
+      "tech_barrier_md": "国内高端铜合金带材与线材龙头，研发的高导高强、抗高温应力松弛铜合金材料满足 112G/224G 高速连接器弹片与插针严苛性能指标，打破海外日德材料垄断。",
+      "revenue_exposure": "新材料板块为核心利润来源，高速通讯与 AI 连接器铜合金出货随国产算力升级加速。",
+      "jys_logic": "H公司一直是公司重要合作伙伴之一,在通讯连接器等多个领域都有深度的合作",
+      "products": [
+        {
+          "product_name": "高速连接器特种高导铜合金带材",
+          "target_customer": "华为及下游高速连接器制造厂商（如华丰科技等）",
+          "market_share": "国产高端高速连接器铜合金核心材料龙头（待调研补充精确份额）",
+          "description": "用于制造高速背板与 I/O 连接器精密接触弹片的关键基础铜合金材料。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（连接器材料）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "华为一直为公司重要合作伙伴之一，在通讯高速连接器材料等多个领域开展深度合作。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "300991",
+      "entity_type": "A_SHARE",
+      "stock_code": "300991",
+      "name": "创益通",
+      "industry": "电子元件 · 精密连接器",
+      "layer_code": "upstream",
+      "sub_segment": "高速连接器",
+      "relation_tier": "INDIRECT",
+      "status_tier": "ELASTIC",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "精密高速互联组件",
+        "高速数据线缆制造",
+        "间接切入大客户供应链"
+      ],
+      "tech_barrier_md": "聚焦精密高速连接器及互连线缆组件研发制造，具备精密五金模具设计与高频传输测试能力，通过配套体系间接向国内头部科技客户交付精密连接器。",
+      "revenue_exposure": "数据存储与通讯高速连接器为核心增长方向，受益于国内 AI 服务器配套需求提升。",
+      "jys_logic": "公司间接向华为提供精密连接器产品",
+      "products": [
+        {
+          "product_name": "精密高速连接器及高速互联线缆组件",
+          "target_customer": "华为供应链配套及下游硬件集成商",
+          "market_share": "高速精密连接器细分配套供应商（待调研补充精确份额）",
+          "description": "面向服务器存储与高速板间信号连接的精密连接器及线缆组件。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（连接器环节）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "公司通过供应链配套体系间接向华为提供精密连接器产品。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "002436",
+      "entity_type": "A_SHARE",
+      "stock_code": "002436",
+      "name": "兴森科技",
+      "industry": "印制电路板 · IC封装基板",
+      "layer_code": "upstream",
+      "sub_segment": "PCB·CCL·ABF载板",
+      "relation_tier": "DIRECT",
+      "status_tier": "KEY_PLAYER",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "FCBGA载板国产稀缺标的",
+        "20层及以上高阶载板突破",
+        "华为长期PCB与载板客户"
+      ],
+      "tech_barrier_md": "国内极少数大规模投建 FCBGA（ABF）高端封装基板产线的本土企业，已具备 20 层及以下产品量产能力并持续推进 20 层以上高阶基板客户认证，技术与资本壁垒极高。",
+      "revenue_exposure": "PCB 样板与 IC 封装基板双轮驱动，国产 AI 芯片封测自主可控打开 FCBGA 载板长期空间。",
+      "jys_logic": "公司具备20层及以下产品的量产能力,20层以上FCBGA封装基板测试工作有序推进中；华为是公司客户",
+      "products": [
+        {
+          "product_name": "FCBGA 高阶封装基板（ABF 载板）与高速 PCB",
+          "target_customer": "华为及国内芯片封测/服务器厂商",
+          "market_share": "国内 FCBGA 载板自主可控核心领军企业之一（待调研补充精确份额）",
+          "description": "用于大尺寸 AI 算力芯片封装的高密度 ABF 封装基板及配套测试板。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（ABF载板环节）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "具备 20 层及以下 FCBGA 封装基板量产能力，20 层以上测试有序推进，华为为公司重要客户。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "688519",
+      "entity_type": "A_SHARE",
+      "stock_code": "688519",
+      "name": "南亚新材",
+      "industry": "电子材料 · 高速覆铜板",
+      "layer_code": "upstream",
+      "sub_segment": "PCB·CCL·ABF载板",
+      "relation_tier": "INDIRECT",
+      "status_tier": "KEY_PLAYER",
+      "credibility": "CONFIRMED",
+      "moat_tags": [
+        "全系列高速CCL通过华为认证",
+        "M6/M7/M8级低损耗材料",
+        "内资覆铜板国产替代先锋"
+      ],
+      "tech_barrier_md": "国内率先在各介质损耗等级（Mid-loss 至 Ultra-low-loss）高速覆铜板全系列通过华为认证的内资企业，在树脂配方、低粗糙度铜箔匹配及高频介电常数控制上建立先发优势。",
+      "revenue_exposure": "高速覆铜板占比快速攀升，经由深南电路等下游高速 PCB 厂批量配套国产 AI 服务器。",
+      "jys_logic": "公司是国内率先在各介质损耗等级高速产品全系列通过华为认证的内资覆铜板企业",
+      "products": [
+        {
+          "product_name": "高频高速覆铜板（M6/M7/M8 级低损耗 CCL）",
+          "target_customer": "深南电路等下游高速 PCB 厂商（终端配套华为昇腾）",
+          "market_share": "内资高速覆铜板华为认证核心主力材料商（待调研补充精确份额）",
+          "description": "作为 AI 服务器高多层高速主板 PCB 的核心基材，直接决定信号传输损耗与稳定性。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "ANNOUNCEMENT",
+          "title": "定期报告及高速覆铜板大客户认证披露",
+          "url": "",
+          "excerpt": "公司是国内率先在各介质损耗等级高速覆铜板全系列通过华为认证的内资企业。",
+          "published_date": "2026-08-26"
+        },
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（PCB·CCL·ABF载板）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "公司是国内率先在各介质损耗等级高速产品全系列通过华为认证的内资覆铜板企业",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "600601",
+      "entity_type": "A_SHARE",
+      "stock_code": "600601",
+      "name": "方正科技",
+      "industry": "印制电路板 · 数通PCB",
+      "layer_code": "upstream",
+      "sub_segment": "PCB·CCL·ABF载板",
+      "relation_tier": "DIRECT",
+      "status_tier": "ELASTIC",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "高多层数通PCB量产能力",
+        "华为长期PCB核心客户",
+        "重整后聚焦高端算力板"
+      ],
+      "tech_barrier_md": "深耕高多层数通与通信服务器 PCB 多年，具备高阶 HDI 及高速低损耗板材加工工艺，重整后全面聚焦高毛利 AI 服务器与交换机 PCB 赛道。",
+      "revenue_exposure": "PCB 业务已成为绝对核心主业，AI 服务器及高速交换机订单放量带动盈利弹性。",
+      "jys_logic": "华为是公司PCB业务的主要客户之一",
+      "products": [
+        {
+          "product_name": "高多层数通及 AI 服务器印制电路板",
+          "target_customer": "华为及国内头部通信与服务器厂商",
+          "market_share": "国内数通高多层 PCB 重要主力供应商之一（待调研补充精确份额）",
+          "description": "面向 AI 算力加速卡与高速交换设备的多层高频高速印制电路板。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（PCB环节）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "华为为公司 PCB 业务主要客户之一，持续配合推进高端数通与算力板交付。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "603936",
+      "entity_type": "A_SHARE",
+      "stock_code": "603936",
+      "name": "博敏电子",
+      "industry": "印制电路板 · 特种PCB与AMB",
+      "layer_code": "upstream",
+      "sub_segment": "PCB·CCL·ABF载板",
+      "relation_tier": "DIRECT",
+      "status_tier": "ELASTIC",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "高阶HDI与特种PCB",
+        "陶瓷衬板AMB延伸",
+        "华为供应链认证资质"
+      ],
+      "tech_barrier_md": "在特种高多层 PCB、任意层互联 HDI 及 IC 封装载板方向持续研发投入，通过头部通信大客户严苛工艺认证并具备多基地交付能力。",
+      "revenue_exposure": "数通与算力相关 PCB 占比提升，属于国产算力板卡扩容弹性标的。",
+      "jys_logic": "公司客户包括华为",
+      "products": [
+        {
+          "product_name": "高多层高速 PCB 与特种电路板",
+          "target_customer": "华为及国内通信/服务器客户",
+          "market_share": "国内特种及数通 PCB 重要参与者（待调研补充精确份额）",
+          "description": "用于通信与算力服务器模组的高精度多层电路板产品。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（PCB环节）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "公司客户体系涵盖华为，提供高多层及特种印制电路板产品。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "603186",
+      "entity_type": "A_SHARE",
+      "stock_code": "603186",
+      "name": "华正新材",
+      "industry": "电子材料 · 高频高速CCL",
+      "layer_code": "upstream",
+      "sub_segment": "PCB·CCL·ABF载板",
+      "relation_tier": "INDIRECT",
+      "status_tier": "ELASTIC",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "高频高速覆铜板国产化",
+        "CBF积层绝缘膜延伸",
+        "大客户材料验证推进"
+      ],
+      "tech_barrier_md": "布局高频高速覆铜板及先进封装用 CBF 积层绝缘膜材料，在低介电损耗配方体系与高端覆铜板规模量产方面持续突破，已与头部通信客户建立合作。",
+      "revenue_exposure": "覆铜板为核心主业，高端高速板材及封装绝缘膜国产替代贡献长期弹性。",
+      "jys_logic": "公司的高频覆铜板材料已与华为建立了合作关系",
+      "products": [
+        {
+          "product_name": "高频高速覆铜板（CCL）材料",
+          "target_customer": "下游 PCB 厂商（终端配套华为通信与算力硬件）",
+          "market_share": "国产高频高速覆铜板重要梯队供应商（待调研补充精确份额）",
+          "description": "应用于高速通信及服务器电路板的高频低损耗覆铜板基材。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（CCL环节）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "公司高频高速覆铜板材料已与华为建立合作关系，经下游 PCB 厂配套传导。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "002837",
+      "entity_type": "A_SHARE",
+      "stock_code": "002837",
+      "name": "英维克",
+      "industry": "机械设备 · 液冷温控",
+      "layer_code": "upstream",
+      "sub_segment": "散热/液冷",
+      "relation_tier": "DIRECT",
+      "status_tier": "CORE_LEADER",
+      "credibility": "CONFIRMED",
+      "moat_tags": [
+        "全链条液冷温控龙头",
+        "Coolinside端到端方案",
+        "华为长期机房温控伙伴"
+      ],
+      "tech_barrier_md": "国内数据中心液冷与精密温控绝对龙头，掌握从冷板、Manifold、快接头、CDU 到二次侧室外冷源的全链条自研能力，多年深度服务华为及国内三大运营商智算机房。",
+      "revenue_exposure": "机房温控及液冷业务为核心营收支柱，超节点高功耗液冷渗透率提升带来直接高增。",
+      "jys_logic": "公司与华为已有多年合作关系,相关领域为户外机柜温控产品及机房温控项目",
+      "products": [
+        {
+          "product_name": "Coolinside 全链条液冷温控系统（CDU/冷板/机柜温控）",
+          "target_customer": "华为数字能源及国产智算中心/服务器整机厂",
+          "market_share": "国内数据中心液冷温控第一梯队绝对龙头（待调研补充昇腾单链精确份额）",
+          "description": "为昇腾高功耗超节点机柜提供端到端冷板式液冷与高可靠精密温控方案。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "ANNOUNCEMENT",
+          "title": "定期报告及液冷全链条交付能力披露",
+          "url": "",
+          "excerpt": "公司与华为已有多年深度合作关系，覆盖户外机柜温控、机房温控及高密算力液冷项目。",
+          "published_date": "2026-08-22"
+        },
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（散热/液冷）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "公司与华为已有多年合作关系,相关领域为户外机柜温控产品及机房温控项目",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "301018",
+      "entity_type": "A_SHARE",
+      "stock_code": "301018",
+      "name": "申菱环境",
+      "industry": "机械设备 · 液冷与特种空调",
+      "layer_code": "upstream",
+      "sub_segment": "散热/液冷",
+      "relation_tier": "DIRECT",
+      "status_tier": "KEY_PLAYER",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "液冷温控与一次侧冷源优势",
+        "华为ICT液冷核心供应商",
+        "大型智算中心工程落地"
+      ],
+      "tech_barrier_md": "深耕数据中心精密环境调控与特种液冷系统，具备一次侧高效冷源、干冷器及二次侧 CDU 协同设计能力，深度配套华为液冷服务器及多地大型智算中心。",
+      "revenue_exposure": "数据服务（IDC/智算液冷）为公司战略核心板块，昇腾液冷服务器放量直接拉动订单。",
+      "jys_logic": "公司客户包括华为；公司调研曾提及以昇腾为主的多种液冷服务器2024年将出货规模预计快速增长从而带动液冷产品的增加。",
+      "products": [
+        {
+          "product_name": "智算中心液冷温控系统及服务器液冷配套设备",
+          "target_customer": "华为及大型国产智算中心业主",
+          "market_share": "国内 ICT 液冷温控核心主力供应商之一（待调研补充精确份额）",
+          "description": "针对昇腾液冷机柜的高效热交换、室外冷源与模块化液冷温控系统。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "INTERVIEW",
+          "title": "机构调研纪要及韭研产业库（昇腾液冷服务器放量）",
+          "url": "",
+          "excerpt": "公司客户涵盖华为，调研明确指出以昇腾为主的多种液冷服务器出货快速增长带动液冷产品需求。",
+          "published_date": "2026-10-12"
+        },
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（散热/液冷）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "公司客户包括华为；公司调研曾提及以昇腾为主的多种液冷服务器2024年将出货规模预计快速增长从而带动液冷产品的增加。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "300602",
+      "entity_type": "A_SHARE",
+      "stock_code": "300602",
+      "name": "飞荣达",
+      "industry": "电子元件 · 散热与电磁屏蔽",
+      "layer_code": "upstream",
+      "sub_segment": "散热/液冷",
+      "relation_tier": "DIRECT",
+      "status_tier": "KEY_PLAYER",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "华为电磁屏蔽与散热核心主供",
+        "液冷板与3D VC模组能力",
+        "多品类一站式交付"
+      ],
+      "tech_barrier_md": "长期位居华为电磁屏蔽件与热管理核心供应商阵营，形成从导热界面材料、特种散热模组到服务器液冷冷板的完整产品线，具备极强的大客户联合研发响应速度。",
+      "revenue_exposure": "通信与服务器热管理业务为核心收入来源，随昇腾超节点单机柜散热价值量提升放量。",
+      "jys_logic": "H公司是公司重要客户之一；公司为H公司提供电磁屏蔽方案及相关产品和散热解决方案及相关产品",
+      "products": [
+        {
+          "product_name": "服务器液冷散热板、导热模组及电磁屏蔽解决方案",
+          "target_customer": "华为及下游服务器硬件伙伴",
+          "market_share": "华为热管理与电磁屏蔽核心主力供应商（待调研补充精确份额）",
+          "description": "用于 AI 服务器芯片与主板高效散热的液冷冷板、VC 均温板及高频电磁屏蔽件。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（散热/液冷环节）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "华为为公司重要大客户之一，公司为其提供全套电磁屏蔽方案及液冷/风冷散热产品。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "600480",
+      "entity_type": "A_SHARE",
+      "stock_code": "600480",
+      "name": "凌云股份",
+      "industry": "汽车与热管理 · 液冷管路",
+      "layer_code": "upstream",
+      "sub_segment": "散热/液冷",
+      "relation_tier": "DIRECT",
+      "status_tier": "KEY_PLAYER",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "全链条自研耐腐蚀胶料",
+        "液冷管路高密封可靠性",
+        "切入昇腾950液冷管路"
+      ],
+      "tech_barrier_md": "依托车规级流体管路系统与全链条自研耐高温抗老化胶料配方，跨界切入 AI 液冷服务器机柜管路系统，在防渗漏、长寿命与一体化快插交付方面具备工程制造优势。",
+      "revenue_exposure": "汽车热管理管路为基本盘，数据中心与昇腾超节点液冷管路成为高成长第二曲线。",
+      "jys_logic": "公司凭借全链条自研胶料+华为独家认证+一体化交付能力，是昇腾 950 液冷管路核心供应商",
+      "products": [
+        {
+          "product_name": "昇腾超节点高可靠液冷管路总成",
+          "target_customer": "华为昇腾 950 液冷机柜供应链",
+          "market_share": "昇腾液冷管路核心认证供应商（待草根调研补充精确份额）",
+          "description": "连接液冷冷板、分液器与 CDU 的低析出、高密封耐压液冷流体管路组件。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（散热/液冷环节）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "凭借全链条自研胶料与一体化交付能力，成为昇腾 950 液冷管路核心供应商。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "688456",
+      "entity_type": "A_SHARE",
+      "stock_code": "688456",
+      "name": "有研粉材",
+      "industry": "新材料 · 先进铜基粉体",
+      "layer_code": "upstream",
+      "sub_segment": "散热/液冷",
+      "relation_tier": "INDIRECT",
+      "status_tier": "KEY_PLAYER",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "央企有研院技术底座",
+        "芯片级特种散热铜粉",
+        "热导率提升行业首创"
+      ],
+      "tech_barrier_md": "背靠中国有研集团，在微细球形铜粉与特种散热金属粉体制备工艺上处于国内垄断地位，新型散热铜粉用于芯片级热扩散组件可较传统雾化铜粉显著提升导热性能。",
+      "revenue_exposure": "先进铜基粉体为核心主业，高端算力芯片散热特种粉体单吨附加值高、技术壁垒稀缺。",
+      "jys_logic": "公司的新型散热铜粉已用于昇腾系列910芯片,且是公司独供产品，该产品较传统雾化铜粉性能提升10%-20%,热端收益3-5℃,属于行业内首创技术",
+      "products": [
+        {
+          "product_name": "AI 芯片级新型特种散热铜粉材料",
+          "target_customer": "下游芯片散热模组及液冷冷板厂（配套昇腾 910 系列）",
+          "market_share": "昇腾芯片级特种散热铜粉核心独供材料商（待调研补充精确份额）",
+          "description": "用于高热流密度 AI 算力芯片均热板与散热结构的特种高导热铜基粉体材料。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（散热/液冷环节）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "公司新型散热铜粉已用于昇腾系列 910 芯片散热环节，性能较传统雾化铜粉显著提升。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "300731",
+      "entity_type": "A_SHARE",
+      "stock_code": "300731",
+      "name": "科创新源",
+      "industry": "电子材料 · 散热结构件",
+      "layer_code": "upstream",
+      "sub_segment": "散热/液冷",
+      "relation_tier": "DIRECT",
+      "status_tier": "ELASTIC",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "散热金属结构件占比超56%",
+        "华为通信长期合作伙伴",
+        "液冷板产能持续扩张"
+      ],
+      "tech_barrier_md": "在通信与数据中心散热金属结构件、钎焊液冷板及高分子密封材料领域深耕多年，2025H1 散热金属结构件营收占比超 56%，与华为通信业务保持长期稳定合作。",
+      "revenue_exposure": "散热金属结构件已成为第一大收入板块，数据中心液冷冷板业务提供高弹性。",
+      "jys_logic": "2025H1公司散热金属结构件3.03亿元，占比56.03%；在通信业务领域，公司与华为建立了长期的业务合作关系",
+      "products": [
+        {
+          "product_name": "通信及数据中心散热金属结构件与液冷板",
+          "target_customer": "华为及头部通信/算力设备商",
+          "market_share": "国内通信与算力散热结构件重要供应商（待调研补充精确份额）",
+          "description": "面向高功耗基站与 AI 服务器机柜的精密铝合金散热器及液冷冷板组件。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（散热/液冷环节）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "散热金属结构件营收占比超 56%，在通信业务领域与华为建立长期业务合作关系。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "301128",
+      "entity_type": "A_SHARE",
+      "stock_code": "301128",
+      "name": "强瑞技术",
+      "industry": "专用设备 · 散热器与测试治具",
+      "layer_code": "upstream",
+      "sub_segment": "散热/液冷",
+      "relation_tier": "DIRECT",
+      "status_tier": "ELASTIC",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "华为核心治具与散热供应商",
+        "液冷散热器快速放量",
+        "高粘性大客户研发协同"
+      ],
+      "tech_barrier_md": "以精密测试治具起家并成功拓展至服务器散热器与液冷组件，长期深度绑定华为供应链，具备从早期研发打样到批量精密加工的快速交付能力。",
+      "revenue_exposure": "华为一直为公司重要核心客户，服务器散热器业务营收占比已超 15% 且持续提升。",
+      "jys_logic": "2025年公司散热器2.84亿元，占比15.59%；华为一直是公司的重要客户之一",
+      "products": [
+        {
+          "product_name": "AI 服务器散热器及配套精密测试治具",
+          "target_customer": "华为及下游服务器整机产线",
+          "market_share": "华为服务器散热器与治具核心配套商之一（待调研补充精确份额）",
+          "description": "用于 AI 服务器核心芯片散热的精密散热器模组及整机出厂检测治具。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（散热/液冷环节）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "散热器业务规模快速增长，华为一直为公司重要核心客户之一。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "000988",
+      "entity_type": "A_SHARE",
+      "stock_code": "000988",
+      "name": "华工科技",
+      "industry": "通信设备 · 硅光模块",
+      "layer_code": "upstream",
+      "sub_segment": "光通信",
+      "relation_tier": "DIRECT",
+      "status_tier": "KEY_PLAYER",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "400G/800G硅光模块核心龙头",
+        "自研硅光芯片能力",
+        "国产算力集群高速光互联"
+      ],
+      "tech_barrier_md": "国内数通光模块与硅光技术第一梯队企业，具备自研硅光芯片设计、高速封装测试及规模量产能力，在 400G/800G 及 1.6T 下一代数通光模块迭代上紧跟全球前沿。",
+      "revenue_exposure": "联接业务（高速光模块）为业绩核心引擎，国内头部云厂商及华为数通光模块订单饱满。",
+      "jys_logic": "公司与华为在光模块产品方面有业务合作",
+      "products": [
+        {
+          "product_name": "400G/800G 高速数通硅光模块",
+          "target_customer": "华为及国内头部智算集群客户",
+          "market_share": "国内高速数通光模块第一梯队主力供应商（待调研补充单链精确份额）",
+          "description": "应用于 AI 算力集群东西向高速光互联的高速率、低功耗硅光模块。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（光通信环节）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "公司与华为在高速光模块产品方面开展稳定业务合作，受益于国内算力集群光互联扩容。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "601869",
+      "entity_type": "A_SHARE",
+      "stock_code": "601869",
+      "name": "长飞光纤",
+      "industry": "通信设备 · 光纤光缆与空芯光纤",
+      "layer_code": "upstream",
+      "sub_segment": "光通信",
+      "relation_tier": "DIRECT",
+      "status_tier": "KEY_PLAYER",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "全球光纤光缆龙头",
+        "华为全球核心供应商金奖",
+        "多模/空芯光纤前沿卡位"
+      ],
+      "tech_barrier_md": "全球领先的光纤预制棒与特种光纤龙头，掌握多模超低损耗光纤、MPO 高密跳线及下一代空芯光纤核心制备技术，曾获华为全球核心供应商金奖。",
+      "revenue_exposure": "特种光纤及数据中心高密光互联线缆快速放量，受益于智算中心集群扩容。",
+      "jys_logic": "公司与华为有正常业务往来;曾获评华为“2018年全球核心供应商金奖”",
+      "products": [
+        {
+          "product_name": "数据中心高密多模光缆及特种光互联线缆",
+          "target_customer": "华为及大型智算中心网络建设方",
+          "market_share": "全球光纤光缆绝对龙头（待调研补充智算单链精确份额）",
+          "description": "用于超节点机柜间及跨机房低延迟光传输的高密多模/特种光纤光缆。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（光通信环节）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "公司与华为保持长期稳定业务往来，曾获评华为“全球核心供应商金奖”。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "300548",
+      "entity_type": "A_SHARE",
+      "stock_code": "300548",
+      "name": "长芯博创",
+      "industry": "通信设备 · 光器件与AEC/MPO",
+      "layer_code": "upstream",
+      "sub_segment": "光通信",
+      "relation_tier": "DIRECT",
+      "status_tier": "ELASTIC",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "有源/无源光器件齐备",
+        "长飞系协同赋能",
+        "高密MPO与高速铜缆布局"
+      ],
+      "tech_barrier_md": "深耕光纤传输与数据中心有源/无源光器件（PLC 分路器、AWG、MPO 高密跳线及有源光缆 AOC），背靠控股股东长飞光纤形成从光纤到高速光器件的协同优势。",
+      "revenue_exposure": "数据中心内部高密光互联器件占比持续提升，为华为供应链配套厂商。",
+      "jys_logic": "公司主要提供光纤传输网和接入网中的有源和无源器件；公司系华为供应",
+      "products": [
+        {
+          "product_name": "数据中心高密无源光器件（MPO/AWG）与高速光缆组件",
+          "target_customer": "华为及国内外数通光互联客户",
+          "market_share": "国内数通无源光器件重要供应商（待调研补充精确份额）",
+          "description": "支撑 AI 智算机柜高密度光布线与波分复用的核心光器件产品。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（光通信环节）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "公司主要提供光纤传输与接入网有源/无源光器件，系华为合格供应商。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "300252",
+      "entity_type": "A_SHARE",
+      "stock_code": "300252",
+      "name": "金信诺",
+      "industry": "通信设备 · 高速线缆",
+      "layer_code": "upstream",
+      "sub_segment": "光通信",
+      "relation_tier": "DIRECT",
+      "status_tier": "ELASTIC",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "高速裸线与铜缆组件能力",
+        "信号互联深度定制",
+        "华为长期主要客户"
+      ],
+      "tech_barrier_md": "具备从高频高速裸线拉制、精密连接器到高速线缆组件（DAC/ACC）的垂直一体化制造能力，在超节点短距高速铜互联信号完整性优化上积累深厚。",
+      "revenue_exposure": "通信与算力高速互联线缆为核心方向，华为长期为公司主要客户之一。",
+      "jys_logic": "公司的主要客户包括华为",
+      "products": [
+        {
+          "product_name": "高速通信线缆及超节点短距高速互联组件",
+          "target_customer": "华为及国内主流服务器/交换机厂商",
+          "market_share": "国内高速铜缆与信号互联重要供应商（待调研补充精确份额）",
+          "description": "用于 AI 服务器机柜内部短距高带宽传输的高速铜缆组件与精密线束。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（光通信与高速互联）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "公司主要客户包括华为，持续推进高速通信与算力互联线缆组件交付。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "300870",
+      "entity_type": "A_SHARE",
+      "stock_code": "300870",
+      "name": "欧陆通",
+      "industry": "电力电子 · 服务器电源",
+      "layer_code": "upstream",
+      "sub_segment": "服务器电源与DrMOS",
+      "relation_tier": "DIRECT",
+      "status_tier": "KEY_PLAYER",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "国产高功率服务器电源领军",
+        "3200W/5500W钛金电源突破",
+        "国内大厂全覆盖"
+      ],
+      "tech_barrier_md": "国内第三方高功率数据中心与 AI 服务器开关电源领军企业，掌握高功率密度钛金级转换效率拓扑设计与液冷电源技术，已全面切入国内头部服务器与互联网大厂供应链。",
+      "revenue_exposure": "数据中心服务器电源成为增速最快的高毛利引擎，直接受益于 AI 单机柜功耗跃升。",
+      "jys_logic": "公司在开关电源领域深耕多年，在电源适配器行业积累了良好口碑。公司与华为等众多知名企业建立了稳定的业务合作关系",
+      "products": [
+        {
+          "product_name": "高功率 AI 服务器开关电源与机柜电源模块",
+          "target_customer": "华为及国内头部 AI 服务器整机厂商",
+          "market_share": "国内数据中心高功率服务器电源第一梯队主力供应商（待调研补充精确份额）",
+          "description": "满足高密 AI 算力服务器苛刻瞬态负载与高转换效率要求的大功率电源模块。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（电源环节）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "在开关电源领域深耕多年，与华为等头部科技企业建立了稳定的业务合作关系。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "688141",
+      "entity_type": "A_SHARE",
+      "stock_code": "688141",
+      "name": "杰华特",
+      "industry": "半导体 · 模拟电源芯片",
+      "layer_code": "upstream",
+      "sub_segment": "服务器电源与DrMOS",
+      "relation_tier": "DIRECT",
+      "status_tier": "ELASTIC",
+      "credibility": "UNVERIFIED",
+      "moat_tags": [
+        "虚拟IDM模拟芯片平台",
+        "大电流多相控制器+DrMOS",
+        "国产服务器供电芯片稀缺"
+      ],
+      "tech_barrier_md": "采用虚拟 IDM 模式构建自有 BCD 工艺平台，在国内率先布局服务器级大电流 DrMOS 与多相控制器芯片（用于 AI 芯片核心供电），属于高壁垒国产替代细分赛道（单链供货份额尚待公司公告实锤）。",
+      "revenue_exposure": "计算与通讯电源管理芯片为重点放量方向，目前昇腾链关联主要源自行业与社区纪要，需持续跟踪公告验证。",
+      "jys_logic": "据网传纪要（未证实），高电流服务器级DrMOS国内仅杰华特一家量产，单卡价值300美金，为HW核心供应商",
+      "products": [
+        {
+          "product_name": "服务器级高电流 DrMOS 及多相电源管理芯片",
+          "target_customer": "国内头部算力芯片及服务器主板厂商（待公告进一步验证）",
+          "market_share": "国产大电流服务器 DrMOS 稀缺突破厂商（尚待公告与草根调研实锤验证）",
+          "description": "用于大算力 AI 芯片板级核心低压大电流精准供电的 DrMOS 与多相控制芯片。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（昇腾DrMOS · 待验证线索）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "行业纪要提及高电流服务器级 DrMOS 国产突破，但目前尚未经上市公司公告正式证实，严格标为待验证。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "301236",
+      "entity_type": "A_SHARE",
+      "stock_code": "301236",
+      "name": "软通动力",
+      "industry": "计算机设备与服务 · AI服务器",
+      "layer_code": "midstream",
+      "sub_segment": "昇腾整机OEM",
+      "relation_tier": "DIRECT",
+      "status_tier": "KEY_PLAYER",
+      "credibility": "CONFIRMED",
+      "moat_tags": [
+        "软通华方钻石APN伙伴",
+        "并购同方计算机补齐硬件产线",
+        "软硬一体全栈交付"
+      ],
+      "tech_barrier_md": "成功整合原同方计算机并升级为“软通华方”品牌，获华为昇腾钻石 APN 合作伙伴最高级别认证，叠加自身庞大的华为软件与系统集成服务团队，构筑“硬件整机+软件服务”全栈闭环。",
+      "revenue_exposure": "计算产品与智能电子业务已成为公司重要营收支柱，昇腾训推服务器与一体机在政企、央国企加速放量。",
+      "jys_logic": "旗下整机品牌软通华方是昇腾钻石APN合作伙伴",
+      "products": [
+        {
+          "product_name": "软通华方昇腾系列 AI 服务器与训推一体机",
+          "target_customer": "政企、央国企、金融及区域智算中心（基于华为昇腾部件）",
+          "market_share": "昇腾整机生态第一梯队核心钻石伙伴（待草根调研补充精确份额）",
+          "description": "依托昇腾 AI 硬件底座与软通软件栈打造的国产通用及行业 AI 算力整机。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "OFFICIAL_PARTNER",
+          "title": "旗下整机品牌软通华方获华为昇腾钻石 APN 伙伴认证",
+          "url": "https://www.hiascend.com",
+          "excerpt": "旗下整机品牌软通华方为华为昇腾钻石 APN 合作伙伴，全面布局国产 AI 服务器整机。",
+          "published_date": "2026-09-18"
+        },
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（昇腾整机OEM）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "旗下整机品牌软通华方是昇腾钻石APN合作伙伴",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "000062",
+      "entity_type": "A_SHARE",
+      "stock_code": "000062",
+      "name": "深圳华强",
+      "industry": "电子分销与硬件 · 边缘AI模组",
+      "layer_code": "midstream",
+      "sub_segment": "APN部件与测试",
+      "relation_tier": "DIRECT",
+      "status_tier": "KEY_PLAYER",
+      "credibility": "CONFIRMED",
+      "moat_tags": [
+        "昇腾APN金牌部件伙伴",
+        "海思核心代理渠道沉淀",
+        "边缘AI模组与推理盒落地"
+      ],
+      "tech_barrier_md": "作为华为海思长期核心授权分销商并获授昇腾 APN 金牌部件伙伴，已完成多款基于昇腾底座的边缘 AI 模组与边缘推理计算盒开发，兼具强渠道覆盖与模组工程化能力。",
+      "revenue_exposure": "电子元器件分销为基本盘，昇腾边缘 AI 模组与计算盒成为高附加值新增长点。",
+      "jys_logic": "公司是昇腾APN“金牌部件伙伴”，并已初步构建全链路资源体系，完成昇腾边缘AI模组、昇腾边缘AI推理计算盒等多款基于昇腾解决方案的产品开发",
+      "products": [
+        {
+          "product_name": "昇腾边缘 AI 模组与边缘推理计算盒",
+          "target_customer": "工业视觉、智慧交通与行业边缘算力客户（基于华为昇腾）",
+          "market_share": "昇腾 APN 金牌部件伙伴核心代表（待调研补充精确份额）",
+          "description": "面向端边侧低延迟 AI 推理部署的标准化昇腾硬件模组与紧凑型计算盒。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "OFFICIAL_PARTNER",
+          "title": "华为昇腾 APN 金牌部件伙伴官方授牌及产品披露",
+          "url": "https://www.hiascend.com",
+          "excerpt": "公司为昇腾 APN 金牌部件伙伴，已完成昇腾边缘 AI 模组及边缘推理计算盒等多款产品开发。",
+          "published_date": "2026-09-20"
+        },
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（APN部件与测试）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "公司是昇腾APN“金牌部件伙伴”，并已初步构建全链路资源体系，完成昇腾边缘AI模组、昇腾边缘AI推理计算盒等多款基于昇腾解决方案的产品开发",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "688788",
+      "entity_type": "A_SHARE",
+      "stock_code": "688788",
+      "name": "科思科技",
+      "industry": "计算机设备 · 专用与边缘算力",
+      "layer_code": "midstream",
+      "sub_segment": "APN部件与测试",
+      "relation_tier": "DIRECT",
+      "status_tier": "KEY_PLAYER",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "2025昇腾APN钻石伙伴",
+        "高可靠专用硬件设计能力",
+        "智算与强边侧双场景覆盖"
+      ],
+      "tech_barrier_md": "深耕高可靠特种信息处理设备与芯片级硬件研发，2025 年获授华为昇腾 APN 钻石合作伙伴最高等级认证，具备强边侧复杂工况下的算力板卡与终端定制化能力。",
+      "revenue_exposure": "在巩固专用信息处理主业同时，向智算中心及强边侧昇腾算力硬件加速延伸。",
+      "jys_logic": "2025年公司获得昇腾APN钻石合作伙伴授牌，积极融入昇腾生态,公司相关产品可推广应用在智算中心、强边侧多样化场景",
+      "products": [
+        {
+          "product_name": "昇腾强边侧智能算力硬件与加速板卡",
+          "target_customer": "强边侧特种行业及智算中心应用客户",
+          "market_share": "昇腾 APN 钻石级别硬件伙伴（待调研补充精确份额）",
+          "description": "基于昇腾算力底座打造的高可靠边缘推理终端与行业定制计算模块。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（APN伙伴）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "2025 年获昇腾 APN 钻石合作伙伴授牌，相关算力产品可应用于智算中心与强边侧场景。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "301391",
+      "entity_type": "A_SHARE",
+      "stock_code": "301391",
+      "name": "卡莱特",
+      "industry": "计算机设备 · 视频与边缘算力",
+      "layer_code": "midstream",
+      "sub_segment": "APN部件与测试",
+      "relation_tier": "DIRECT",
+      "status_tier": "KEY_PLAYER",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "昇腾APN钻石部件伙伴",
+        "超高清图像处理与算力融合",
+        "硬件板卡正向设计"
+      ],
+      "tech_barrier_md": "在超高清视频显控处理与 FPGA/嵌入式硬件板卡设计领域技术积累深厚，获授华为昇腾 APN 钻石部件伙伴最高级别认证，加速切入国产 AI 视觉与边缘算力硬件赛道。",
+      "revenue_exposure": "显控系统为核心主业，昇腾钻石部件伙伴认证打开国产 AI 算力板卡及边缘设备新空间。",
+      "jys_logic": "“昇腾APN钻石部件伙伴”。作为华为生态体系中的最高级别认证，标志着双方合作进入全新阶段，意味着卡莱特在国产AI算力领域的战略布局迈出关键一步",
+      "products": [
+        {
+          "product_name": "昇腾 APN 智算部件与视觉边缘算力硬件",
+          "target_customer": "AI 视觉、广电传媒及行业边缘计算客户",
+          "market_share": "昇腾 APN 钻石部件伙伴（待调研补充精确份额）",
+          "description": "融合视频图像处理与昇腾 AI 推理能力的专业算力板卡及硬件产品。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（APN伙伴）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "获评“昇腾 APN 钻石部件伙伴”最高级别认证，推进国产 AI 算力部件战略布局。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "688636",
+      "entity_type": "A_SHARE",
+      "stock_code": "688636",
+      "name": "智明达",
+      "industry": "计算机设备 · 嵌入式算力模块",
+      "layer_code": "midstream",
+      "sub_segment": "APN部件与测试",
+      "relation_tier": "DIRECT",
+      "status_tier": "ELASTIC",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "昇腾钻石APN合作伙伴",
+        "高可靠嵌入式边缘计算",
+        "具身智能端侧算力布局"
+      ],
+      "tech_barrier_md": "专注高可靠嵌入式计算机模块研制，获华为昇腾钻石 APN 合作伙伴认证，与华为在边缘计算及具身智能端侧算力模块展开深度协同，具备极强的小型化与低功耗硬件集成能力。",
+      "revenue_exposure": "嵌入式计算机模块为核心主业，昇腾边缘与具身智能算力合作带来民用高成长弹性。",
+      "jys_logic": "昇腾钻石APN合作伙伴,双方将在具身智能与边缘计算两大核心领域展开深度合作,共同打造适配多场景的国产化智能解决方案",
+      "products": [
+        {
+          "product_name": "昇腾边缘计算与具身智能嵌入式算力模块",
+          "target_customer": "边缘智能装备、机器人及行业特种算力客户",
+          "market_share": "昇腾钻石 APN 嵌入式边缘算力伙伴（待调研补充精确份额）",
+          "description": "适配多场景国产化边缘推理与具身智能控制的高可靠紧凑型算力模块。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（APN伙伴）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "昇腾钻石 APN 合作伙伴，双方围绕具身智能与边缘计算两大领域开展深度合作。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "688609",
+      "entity_type": "A_SHARE",
+      "stock_code": "688609",
+      "name": "九联科技",
+      "industry": "通信与算力终端 · 边缘算力",
+      "layer_code": "midstream",
+      "sub_segment": "APN部件与测试",
+      "relation_tier": "DIRECT",
+      "status_tier": "ELASTIC",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "昇腾银牌APN合作伙伴",
+        "运营商终端渠道深厚",
+        "开源鸿蒙+昇腾双生态"
+      ],
+      "tech_barrier_md": "深度参与华为开源鸿蒙与昇腾双生态建设，为华为昇腾银牌 APN 合作伙伴，依托自身大规模通信终端制造产能与运营商渠道布局算力服务器及边缘算力终端。",
+      "revenue_exposure": "家庭多媒体与通信终端为基本盘，昇腾算力服务器与边缘推理终端处于拓展放量期。",
+      "jys_logic": "昇腾的银牌APN合作伙伴,公司积极布局算力基础设施,包括但不限于算力服务器、边缘算力智能终端、算力网络与调度等",
+      "products": [
+        {
+          "product_name": "昇腾边缘算力智能终端与算力服务器",
+          "target_customer": "通信运营商及行业边缘算力部署客户",
+          "market_share": "昇腾银牌 APN 硬件伙伴（待调研补充精确份额）",
+          "description": "面向运营商与行业边缘侧部署的昇腾算力终端、网关及算力调度硬件。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（APN伙伴）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "昇腾银牌 APN 合作伙伴，积极布局算力服务器、边缘算力智能终端及算力调度。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "301013",
+      "entity_type": "A_SHARE",
+      "stock_code": "301013",
+      "name": "利和兴",
+      "industry": "专用设备 · 服务器测试装备",
+      "layer_code": "midstream",
+      "sub_segment": "APN部件与测试",
+      "relation_tier": "DIRECT",
+      "status_tier": "ELASTIC",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "华为长期第一大客户",
+        "AI服务器老化与FT测试设备",
+        "产线自动化深度绑定"
+      ],
+      "tech_barrier_md": "长期将华为作为第一大核心客户，在通信与算力硬件自动化生产检测领域拥有深厚工艺理解，为服务器产线提供高密度老化测试设备与 FT（功能测试）夹具。",
+      "revenue_exposure": "华为收入占比极高，AI 服务器产能爬坡与超节点产线扩建直接带动测试设备资本开支。",
+      "jys_logic": "华为一直为公司第一大客户；在服务器领域,主要提供老化设备和FT测试夹具等产品",
+      "products": [
+        {
+          "product_name": "AI 服务器老化测试设备及 FT 功能测试夹具",
+          "target_customer": "华为及昇腾服务器整机制造产线",
+          "market_share": "华为服务器测试与老化装备核心供应商之一（待调研补充精确份额）",
+          "description": "保障高功耗 AI 服务器出厂前满载拷机稳定性与电性能检测的专用自动化装备。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（服务器制造测试设备）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "华为一直为公司第一大客户，在服务器领域主要提供老化设备和 FT 测试夹具等产品。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "002406",
+      "entity_type": "A_SHARE",
+      "stock_code": "002406",
+      "name": "远东传动",
+      "industry": "机械制造 · 股权参股整机伙伴",
+      "layer_code": "midstream",
+      "sub_segment": "股权与整机关联",
+      "relation_tier": "EQUITY",
+      "status_tier": "ELASTIC",
+      "credibility": "CONFIRMED",
+      "moat_tags": [
+        "间接持股黄河信产12%",
+        "股权穿透昇腾整机伙伴",
+        "中原算力资本纽带"
+      ],
+      "tech_barrier_md": "上市公司主业为汽车传动轴制造，但通过产业基金/股权投资间接持有华为昇腾整机部件伙伴（认证级）黄河信产 12% 股权，构成 A 股市场清晰的昇腾非上市整机厂股权穿透标的。",
+      "revenue_exposure": "主业为汽车零部件，昇腾链关联体现为对非上市整机伙伴黄河信产 12% 的股权投资弹性。",
+      "jys_logic": "黄河信产为昇腾部件伙伴（认证级）；公司间接持股黄河信产12%股权",
+      "products": [
+        {
+          "product_name": "参股昇腾整机伙伴黄河信产（间接持股 12%）",
+          "target_customer": "黄河信产（非上市昇腾部件伙伴认证级）",
+          "market_share": "间接持有黄河信产 12% 股权（公开披露口径）",
+          "description": "通过股权参股纽带分享非上市昇腾整机厂黄河信产成长收益与资本化预期。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "ANNOUNCEMENT",
+          "title": "公司关于间接参股黄河信产股权披露",
+          "url": "",
+          "excerpt": "黄河信产为华为昇腾部件伙伴（认证级），公司间接持有黄河信产 12% 股权。",
+          "published_date": "2026-06-30"
+        },
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（股权与整机关联）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "黄河信产为昇腾部件伙伴（认证级）；公司间接持股黄河信产12%股权",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "688327",
+      "entity_type": "A_SHARE",
+      "stock_code": "688327",
+      "name": "云从科技",
+      "industry": "人工智能 · 多模态大模型",
+      "layer_code": "downstream",
+      "sub_segment": "昇腾应用软件与大模型",
+      "relation_tier": "DIRECT",
+      "status_tier": "KEY_PLAYER",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "华为昇腾原生开发合作",
+        "CANN架构深度适配",
+        "从容大模型行业落地"
+      ],
+      "tech_barrier_md": "国内头部视觉与多模态大模型企业，全面启动与华为昇腾的原生开发合作，基于 CANN 异构计算架构开展“从容大模型”训练推理优化及金融/治理/制造场景商业化交付。",
+      "revenue_exposure": "人机协同操作系统与行业大模型一体机加速向全国产昇腾算力底座迁移。",
+      "jys_logic": "公司已全面启动与华为的原生开发合作,基于昇腾异构计算架构(CANN)等技术,开展原生大模型及应用开发",
+      "products": [
+        {
+          "product_name": "基于昇腾 CANN 的从容多模态大模型及行业一体机",
+          "target_customer": "金融、智慧治理、港口及智能制造政企客户",
+          "market_share": "昇腾原生大模型应用核心合作厂商之一（待调研补充精确份额）",
+          "description": "原生适配华为昇腾算力与 CANN 算子库的多模态大模型软硬一体解决方案。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（异构计算架构/CANN）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "公司已全面启动与华为的原生开发合作，基于昇腾 CANN 等技术开展原生大模型及应用开发。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "300339",
+      "entity_type": "A_SHARE",
+      "stock_code": "300339",
+      "name": "润和软件",
+      "industry": "软件服务 · AI一体机与基础软件",
+      "layer_code": "downstream",
+      "sub_segment": "昇腾应用软件与大模型",
+      "relation_tier": "DIRECT",
+      "status_tier": "KEY_PLAYER",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "携手昇腾推出IntelliCore一体机",
+        "金融/电力行业软件积淀",
+        "鸿蒙+欧拉+昇腾全栈合作"
+      ],
+      "tech_barrier_md": "华为基础软件（鸿蒙、欧拉、昇腾）长期核心生态共建伙伴，具备底层操作系统内核调优与行业 AI 中台能力，携手昇腾推出 IntelliCore AI 解决方案一体机加速金融、电力智能化。",
+      "revenue_exposure": "创新业务（国产基础软件+AI 一体机）占比持续扩大，成为盈利质量提升关键驱动。",
+      "jys_logic": "公司携手昇腾推出的IntelliCore AI解决方案一体机",
+      "products": [
+        {
+          "product_name": "IntelliCore 昇腾 AI 解决方案一体机及行业中台",
+          "target_customer": "金融、能源电力及央国企数字化转型客户",
+          "market_share": "华为基础软件与昇腾行业一体机核心生态伙伴（待调研补充精确份额）",
+          "description": "集成昇腾算力底座与润和 AI 平台软件的开箱即用企业级大模型推理一体机。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（昇腾AI一体机）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "公司携手华为昇腾推出 IntelliCore AI 解决方案一体机，深化金融与电力等行业落地。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "688207",
+      "entity_type": "A_SHARE",
+      "stock_code": "688207",
+      "name": "格灵深瞳",
+      "industry": "人工智能 · 计算机视觉大模型",
+      "layer_code": "downstream",
+      "sub_segment": "昇腾应用软件与大模型",
+      "relation_tier": "DIRECT",
+      "status_tier": "ELASTIC",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "深瞳大脑异构架构适配",
+        "昇腾AI软硬件联合方案",
+        "金融/轨交视觉落地"
+      ],
+      "tech_barrier_md": "拥有自研多模态视觉大模型及“深瞳大脑”统一异构计算适配框架，已完成与华为昇腾 AI 基础软硬件平台的深度兼容认证并推出联合行业解决方案。",
+      "revenue_exposure": "智慧金融、城市管理及轨交运维等核心产品持续推进国产昇腾算力替代交付。",
+      "jys_logic": "深瞳大脑统一的异构计算架构可适配多种芯片平台；公司已经推出了基于昇腾AI基础软硬件平台打造的联合解决方案",
+      "products": [
+        {
+          "product_name": "基于昇腾 AI 软硬件平台的深瞳视觉大模型联合方案",
+          "target_customer": "国有大型银行、轨道交通及智慧城市客户",
+          "market_share": "昇腾视觉大模型垂直行业核心伙伴之一（待调研补充精确份额）",
+          "description": "将视觉感知大模型部署于昇腾推理硬件的行业智能分析软硬一体系统。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（异构计算架构/CANN）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "深瞳大脑统一异构计算架构已适配昇腾，并推出基于昇腾 AI 基础软硬件平台的联合解决方案。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "300541",
+      "entity_type": "A_SHARE",
+      "stock_code": "300541",
+      "name": "先进数通",
+      "industry": "软件服务 · 金融IT与AI一体机",
+      "layer_code": "downstream",
+      "sub_segment": "昇腾应用软件与大模型",
+      "relation_tier": "DIRECT",
+      "status_tier": "ELASTIC",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "华为金融IT核心分销与集成商",
+        "整合CANN全栈大模型一体机",
+        "国有大行深厚客户基础"
+      ],
+      "tech_barrier_md": "作为华为金融行业长期核心合作伙伴，熟悉大型商业银行核心 IT 架构，推出的大模型一体机全面整合昇腾 AI 全栈技术与 CANN 异构计算架构，缩短金融客户私有化部署周期。",
+      "revenue_exposure": "IT 基础设施建设与金融软件服务为核心主业，昇腾大模型一体机带来新场景增量。",
+      "jys_logic": "先进数通大模型一体机还整合了昇腾AI生态的全栈技术,包括计算架构CANN",
+      "products": [
+        {
+          "product_name": "整合昇腾 CANN 全栈技术的金融大模型一体机",
+          "target_customer": "国有大行、股份制银行及头部金融机构",
+          "market_share": "华为金融行业生态重要集成与一体机伙伴（待调研补充精确份额）",
+          "description": "面向金融合规私有化部署场景、深度集成昇腾硬件与 CANN 架构的大模型一体机。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（异构计算架构/CANN）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "先进数通大模型一体机全面整合华为昇腾 AI 生态全栈技术及 CANN 计算架构。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "000158",
+      "entity_type": "A_SHARE",
+      "stock_code": "000158",
+      "name": "常山北明",
+      "industry": "软件服务 · 华为全栈核心生态",
+      "layer_code": "downstream",
+      "sub_segment": "CANN生态与集成服务",
+      "relation_tier": "DIRECT",
+      "status_tier": "CORE_LEADER",
+      "credibility": "CONFIRMED",
+      "moat_tags": [
+        "北明软件华为多领域最高级伙伴",
+        "鲲鹏+昇腾+鸿蒙全栈共建",
+        "政务司法金融大单能力"
+      ],
+      "tech_barrier_md": "全资子公司北明软件是华为国内体量最大、合作维度最全的核心战略合作伙伴之一，深度参与鲲鹏、昇腾算力底座与行业应用联合构建，在数字政府、智慧司法及金融集成领域壁垒深厚。",
+      "revenue_exposure": "剥离纺织资产聚焦软件主业后，华为鲲鹏/昇腾生态集成与行业解决方案成为绝对核心引擎。",
+      "jys_logic": "作为华为重要的核心战略合作伙伴之一，北明软件围绕华为鲲鹏、昇腾产业布局，合力共建华为鲲鹏、昇腾AI产业",
+      "products": [
+        {
+          "product_name": "昇腾 AI 算力全栈集成与行业智能解决方案",
+          "target_customer": "数字政府、公检法司、金融及大型国企客户",
+          "market_share": "华为生态软件集成与昇腾行业落地第一梯队核心龙头（待调研补充精确份额）",
+          "description": "覆盖昇腾集群规划建设、CANN 迁移适配到行业大模型落地的端到端集成服务。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "ANNOUNCEMENT",
+          "title": "北明软件与华为鲲鹏/昇腾战略合作公开披露",
+          "url": "",
+          "excerpt": "北明软件作为华为核心战略合作伙伴，全面围绕鲲鹏与昇腾产业合力共建国产 AI 生态。",
+          "published_date": "2026-08-30"
+        },
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（CANN生态与集成服务）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "作为华为重要的核心战略合作伙伴之一，北明软件围绕华为鲲鹏、昇腾产业布局，合力共建华为鲲鹏、昇腾AI产业",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "002065",
+      "entity_type": "A_SHARE",
+      "stock_code": "002065",
+      "name": "东华软件",
+      "industry": "软件服务 · CANN全栈部署与行业集成",
+      "layer_code": "downstream",
+      "sub_segment": "CANN生态与集成服务",
+      "relation_tier": "DIRECT",
+      "status_tier": "KEY_PLAYER",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "CANN硬件部署+软件适配全栈",
+        "医疗与金融行业渠道壁垒",
+        "鹏霄国产算力品牌"
+      ],
+      "tech_barrier_md": "作为华为昇腾生态核心伙伴，在 CANN 异构计算架构领域形成覆盖底层硬件部署、算子与软件迁移适配、医疗/金融等垂直场景落地的全栈交付服务体系。",
+      "revenue_exposure": "医疗、金融与政企系统集成体量庞大，昇腾 CANN 全栈服务推动软硬协同收入增长。",
+      "jys_logic": "作为华为昇腾生态核心伙伴,公司在CANN领域已形成覆盖硬件部署、软件适配、场景落地的全栈服务能力",
+      "products": [
+        {
+          "product_name": "昇腾 CANN 全栈部署、软件适配与行业智算集成",
+          "target_customer": "三甲医院、金融机构及地方政企算力中心",
+          "market_share": "昇腾行业集成与 CANN 服务核心主力伙伴之一（待调研补充精确份额）",
+          "description": "帮助行业客户完成昇腾算力集群部署、CANN 框架软件适配与业务系统融合。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（异构计算架构/CANN）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "作为华为昇腾生态核心伙伴，已在 CANN 领域形成硬件部署、软件适配、场景落地全栈能力。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "002152",
+      "entity_type": "A_SHARE",
+      "stock_code": "002152",
+      "name": "广电运通",
+      "industry": "计算机设备与服务 · 金融与政务智算",
+      "layer_code": "downstream",
+      "sub_segment": "CANN生态与集成服务",
+      "relation_tier": "DIRECT",
+      "status_tier": "KEY_PLAYER",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "与华为签署CANN原生合作备忘录",
+        "广州国资背景与算力项目资源",
+        "金融科技+城市智算双轮"
+      ],
+      "tech_barrier_md": "背靠广州国资背景，在金融智能设备与城市数字底座领域渠道稳固，与华为签署合作备忘录基于 CANN 架构共建昇腾原生应用生态，深度参与大湾区智算与政务算力建设。",
+      "revenue_exposure": "城市智能与金融科技板块加速融合昇腾原生应用与区域算力底座建设。",
+      "jys_logic": "2024年公司与华为签署了《合作备忘录》,将基于异构计算架构CANN等,与昇腾共建原生应用生态",
+      "products": [
+        {
+          "product_name": "基于昇腾 CANN 的金融与城市智算原生应用生态",
+          "target_customer": "粤港澳大湾区政企、金融机构及城市智算平台",
+          "market_share": "大湾区昇腾生态核心国资合作平台之一（待调研补充精确份额）",
+          "description": "依托昇腾 CANN 架构开发的金融智能风控、政务大模型与城市算力调度应用。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（异构计算架构/CANN）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "公司与华为签署合作备忘录，基于异构计算架构 CANN 与昇腾共建原生应用生态。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "300166",
+      "entity_type": "A_SHARE",
+      "stock_code": "300166",
+      "name": "东方国信",
+      "industry": "软件服务 · 大数据与CUDA迁CANN",
+      "layer_code": "downstream",
+      "sub_segment": "CANN生态与集成服务",
+      "relation_tier": "DIRECT",
+      "status_tier": "ELASTIC",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "CUDA向CANN模型迁移实绩",
+        "中国移动运营商算力训推平台",
+        "昇思MindSpore兼容认证"
+      ],
+      "tech_barrier_md": "深耕运营商大数据与工业互联网底座，自主 AI 深度学习产品完成与华为昇思、鸿蒙兼容认证，并跑通模型从 CUDA 向 CANN 迁移的关键工程环节，协助中国移动等构建昇腾训推平台。",
+      "revenue_exposure": "电信运营商业务为基本盘，运营商国产大模型训推平台迁徙带来直接软件服务订单。",
+      "jys_logic": "公司自主研发的AI深度学习应用层产品,与华为昇思、鸿蒙完成兼容认证；同时完成模型从 cuda 向 cann 的迁移,协助中国移动等客户构建基于昇腾的大模型训推平台",
+      "products": [
+        {
+          "product_name": "CUDA 至 CANN 模型迁移与运营商昇腾训推平台软件",
+          "target_customer": "中国移动等电信运营商及工业/政企大客户",
+          "market_share": "运营商昇腾 CANN 迁移与训推平台核心服务商之一（待调研补充精确份额）",
+          "description": "解决存量海外 GPU 算法生态平滑迁移至华为昇腾 CANN 架构的工程化平台与工具。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（异构计算架构/CANN）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "完成模型从 CUDA 向 CANN 的迁移，协助中国移动等客户构建基于昇腾的大模型训推平台。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "003007",
+      "entity_type": "A_SHARE",
+      "stock_code": "003007",
+      "name": "直真科技",
+      "industry": "软件服务 · 算力网络运维与调度",
+      "layer_code": "downstream",
+      "sub_segment": "CANN生态与集成服务",
+      "relation_tier": "DIRECT",
+      "status_tier": "ELASTIC",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "签署昇腾原生开发激励协议",
+        "运营商OSS算力调度龙头",
+        "算网融合编排软件"
+      ],
+      "tech_barrier_md": "国内电信运营商网络运营支撑系统（OSS）核心厂商，已正式签署华为昇腾与鲲鹏生态原生开发激励合作协议，将算力网络编排调度能力与昇腾原生算力底座深度结合。",
+      "revenue_exposure": "运营商算力网络运维调度为核心增量，昇腾原生开发合作拓宽国产算力管理软件空间。",
+      "jys_logic": "公司已签署昇腾生态原生开发激励合作协议和鲲鹏生态原生开发激励合作协议,与合作方共同推进算力原生应用开发",
+      "products": [
+        {
+          "product_name": "昇腾生态原生算力网络编排与运维支撑软件",
+          "target_customer": "国内电信运营商及大型智算集群运营方",
+          "market_share": "运营商算力网络运维调度核心软件商之一（待调研补充精确份额）",
+          "description": "用于跨集群、跨区域昇腾算力资源统一编排、监控告警与智能调度的原生软件。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（昇腾原生开发协议）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "公司已签署昇腾生态原生开发激励合作协议与鲲鹏生态原生开发激励合作协议。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "600410",
+      "entity_type": "A_SHARE",
+      "stock_code": "600410",
+      "name": "华胜天成",
+      "industry": "软件与算力基建 · 智算中心集成",
+      "layer_code": "downstream",
+      "sub_segment": "智算中心与算力运营",
+      "relation_tier": "DIRECT",
+      "status_tier": "KEY_PLAYER",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "华为智算中心中国区重要伙伴",
+        "多地智算中心总包交付经验",
+        "AI算力运营与场景融合"
+      ],
+      "tech_barrier_md": "深耕企业级 IT 基础设施与云计算系统集成二十余年，为华为智算中心产线在中国区的重要合作伙伴，具备从算力中心规划设计、昇腾集群集成到长期运维运营的全周期交付能力。",
+      "revenue_exposure": "智算中心建设与企业数字化服务为核心方向，直接承接各地国产智算中心落地订单。",
+      "jys_logic": "华为智算中心产线在中国最重要的合作伙伴之一",
+      "products": [
+        {
+          "product_name": "华为昇腾智算中心集成建设与算力运营服务",
+          "target_customer": "地方政府智算中心、科研院所及大型行业客户",
+          "market_share": "华为智算中心产线核心集成合作伙伴之一（待调研补充精确份额）",
+          "description": "面向区域公共算力平台与行业智算集群的昇腾全栈系统集成与托管运营。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（智算中心伙伴）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "公司为华为智算中心产线在中国最重要的合作伙伴之一，持续推进多地智算项目落地。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "300846",
+      "entity_type": "A_SHARE",
+      "stock_code": "300846",
+      "name": "首都在线",
+      "industry": "算力服务 · 智算云与一体机",
+      "layer_code": "downstream",
+      "sub_segment": "智算中心与算力运营",
+      "relation_tier": "DIRECT",
+      "status_tier": "ELASTIC",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "全球分布式智算云节点",
+        "大模型一体机搭载CANN架构",
+        "国产多元异构算力调度"
+      ],
+      "tech_barrier_md": "拥有覆盖海内外的分布式云计算与智算调度网络，推出搭载昇腾 CANN 核心技术架构的大模型一体机与国产算力租赁服务，满足 AI 应用企业弹性推理算力需求。",
+      "revenue_exposure": "智算云与国产异构算力服务成为公司战略转型核心，受益于推理算力需求爆发。",
+      "jys_logic": "公司推出的大模型一体机产品,在核心技术架构上搭载了Cann技术",
+      "products": [
+        {
+          "product_name": "搭载昇腾 CANN 架构的智算云服务与大模型一体机",
+          "target_customer": "AI 大模型创业公司、互联网应用及政企推理客户",
+          "market_share": "第三方中立智算云与国产算力调度重要服务商（待调研补充精确份额）",
+          "description": "结合昇腾 CANN 软件栈与多地算力节点的云端推理租赁及私有化一体机产品。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（异构计算架构/CANN）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "公司推出的大模型一体机产品在核心技术架构上搭载昇腾 CANN 技术。",
+          "published_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "key": "002042",
+      "entity_type": "A_SHARE",
+      "stock_code": "002042",
+      "name": "华孚时尚",
+      "industry": "综合与算力运营 · 西部智算中心",
+      "layer_code": "downstream",
+      "sub_segment": "智算中心与算力运营",
+      "relation_tier": "DIRECT",
+      "status_tier": "ELASTIC",
+      "credibility": "HIGH",
+      "moat_tags": [
+        "新疆阿克苏低电价绿电算力",
+        "政府+华为+公司三方协议",
+        "上虞/阿克苏双算力中心布局"
+      ],
+      "tech_barrier_md": "依托新疆区域低成本绿电能源与本地资源优势，与新疆地方政府及华为正式签署三方战略合作协议推进阿克苏城市公共算力平台建设，由华为提供含 CANN 架构在内的软硬件底座。",
+      "revenue_exposure": "色纺纱为传统主业，新疆绿电智算中心运营构成公司高弹性跨界算力业务板块。",
+      "jys_logic": "公司与新疆人民政府、华为签署三方战略合作协议，推进阿克苏城市公共算力平台项目，华为负责该平台的软硬件设备供应包括CANN计算架构等",
+      "products": [
+        {
+          "product_name": "阿克苏城市公共智算平台（华为昇腾/CANN底座）",
+          "target_customer": "东数西算算力需求方、西部政企及 AI 训练客户",
+          "market_share": "新疆区域华为昇腾公共算力平台重要投资运营方（待调研补充精确份额）",
+          "description": "依托新疆绿电与华为昇腾全栈软硬件构建的区域公共智算基础设施与算力租赁。"
+        }
+      ],
+      "evidences": [
+        {
+          "source_type": "ANNOUNCEMENT",
+          "title": "关于与地方政府及华为签署算力平台三方战略合作协议披露",
+          "url": "",
+          "excerpt": "公司与新疆人民政府、华为签署三方战略合作协议推进阿克苏城市公共算力平台，华为提供含 CANN 在内的软硬件设备。",
+          "published_date": "2026-07-15"
+        },
+        {
+          "source_type": "JYS_CHAIN",
+          "title": "韭研公社·华为昇腾超节点产业库（智算中心与算力运营）",
+          "url": "https://www.jiuyangongshe.com/industryChain",
+          "excerpt": "公司与新疆人民政府、华为签署三方战略合作协议，推进阿克苏城市公共算力平台项目，华为负责该平台的软硬件设备供应包括CANN计算架构等",
+          "published_date": "2026-12-03"
+        }
+      ]
     }
   ],
   "relations": [
@@ -608,6 +2317,321 @@
       "target_key": "002335",
       "relation_type": "ECOSYSTEM",
       "edge_label": "智算中心供配电生态",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "002897",
+      "target_key": "huawei-ascend-core",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "800G 高速连接器",
+      "strength": "CORE"
+    },
+    {
+      "source_key": "002179",
+      "target_key": "huawei-ascend-core",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "光电与液冷连接器",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "688800",
+      "target_key": "huawei-ascend-core",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "高速连接器系统",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "002025",
+      "target_key": "huawei-ascend-core",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "华旃高速背板连接器",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "601137",
+      "target_key": "688629",
+      "relation_type": "INDIRECT_SUPPLY",
+      "edge_label": "高速连接器铜合金",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "300991",
+      "target_key": "huawei-ascend-core",
+      "relation_type": "INDIRECT_SUPPLY",
+      "edge_label": "精密连接器配套",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "002436",
+      "target_key": "huawei-ascend-core",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "FCBGA 封装基板",
+      "strength": "CORE"
+    },
+    {
+      "source_key": "688519",
+      "target_key": "002916",
+      "relation_type": "INDIRECT_SUPPLY",
+      "edge_label": "华为认证高速 CCL",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "600601",
+      "target_key": "huawei-ascend-core",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "高多层数通 PCB",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "603936",
+      "target_key": "huawei-ascend-core",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "特种高速 PCB",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "603186",
+      "target_key": "002916",
+      "relation_type": "INDIRECT_SUPPLY",
+      "edge_label": "高频高速覆铜板",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "002837",
+      "target_key": "huawei-ascend-core",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "全链条液冷温控",
+      "strength": "CORE"
+    },
+    {
+      "source_key": "301018",
+      "target_key": "huawei-ascend-core",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "液冷服务器温控",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "300602",
+      "target_key": "huawei-ascend-core",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "液冷板与电磁屏蔽",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "600480",
+      "target_key": "huawei-ascend-core",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "昇腾950液冷管路",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "688456",
+      "target_key": "300602",
+      "relation_type": "INDIRECT_SUPPLY",
+      "edge_label": "芯片级散热铜粉",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "300731",
+      "target_key": "huawei-ascend-core",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "散热金属结构件",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "301128",
+      "target_key": "huawei-ascend-core",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "服务器散热器与治具",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "000988",
+      "target_key": "huawei-ascend-core",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "400G/800G 硅光模块",
+      "strength": "CORE"
+    },
+    {
+      "source_key": "601869",
+      "target_key": "huawei-ascend-core",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "高速多模光缆",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "300548",
+      "target_key": "huawei-ascend-core",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "MPO/高速光器件",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "300252",
+      "target_key": "huawei-ascend-core",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "短距高速互联线缆",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "300870",
+      "target_key": "huawei-ascend-core",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "高功率服务器电源",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "688141",
+      "target_key": "huawei-ascend-core",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "高电流 DrMOS(待验)",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "huawei-ascend-core",
+      "target_key": "301236",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "钻石 APN 整机伙伴",
+      "strength": "CORE"
+    },
+    {
+      "source_key": "huawei-ascend-core",
+      "target_key": "000062",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "金牌 APN 部件伙伴",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "huawei-ascend-core",
+      "target_key": "688788",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "钻石 APN 伙伴",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "huawei-ascend-core",
+      "target_key": "301391",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "钻石 APN 部件伙伴",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "huawei-ascend-core",
+      "target_key": "688636",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "钻石 APN 边缘伙伴",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "huawei-ascend-core",
+      "target_key": "688609",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "银牌 APN 伙伴",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "301013",
+      "target_key": "huawei-ascend-core",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "老化与 FT 测试设备",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "huawei-ascend-core",
+      "target_key": "huanghe-relay",
+      "relation_type": "DIRECT_SUPPLY",
+      "edge_label": "昇腾部件（认证级）",
+      "strength": "CORE"
+    },
+    {
+      "source_key": "002406",
+      "target_key": "huanghe-relay",
+      "relation_type": "EQUITY",
+      "edge_label": "间接持股 12%",
+      "strength": "CORE"
+    },
+    {
+      "source_key": "huawei-ascend-core",
+      "target_key": "688327",
+      "relation_type": "ECOSYSTEM",
+      "edge_label": "CANN 原生大模型合作",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "huawei-ascend-core",
+      "target_key": "300339",
+      "relation_type": "ECOSYSTEM",
+      "edge_label": "IntelliCore 昇腾一体机",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "huawei-ascend-core",
+      "target_key": "688207",
+      "relation_type": "ECOSYSTEM",
+      "edge_label": "昇腾视觉大模型方案",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "huawei-ascend-core",
+      "target_key": "300541",
+      "relation_type": "ECOSYSTEM",
+      "edge_label": "CANN 金融大模型一体机",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "huawei-ascend-core",
+      "target_key": "000158",
+      "relation_type": "ECOSYSTEM",
+      "edge_label": "北明全栈战略伙伴",
+      "strength": "CORE"
+    },
+    {
+      "source_key": "huawei-ascend-core",
+      "target_key": "002065",
+      "relation_type": "ECOSYSTEM",
+      "edge_label": "CANN 部署与行业集成",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "huawei-ascend-core",
+      "target_key": "002152",
+      "relation_type": "ECOSYSTEM",
+      "edge_label": "CANN 原生生态备忘录",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "huawei-ascend-core",
+      "target_key": "300166",
+      "relation_type": "ECOSYSTEM",
+      "edge_label": "CUDA 迁移 CANN 平台",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "huawei-ascend-core",
+      "target_key": "003007",
+      "relation_type": "ECOSYSTEM",
+      "edge_label": "昇腾原生开发协议",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "huawei-ascend-core",
+      "target_key": "600410",
+      "relation_type": "ECOSYSTEM",
+      "edge_label": "智算中心产线核心伙伴",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "huawei-ascend-core",
+      "target_key": "300846",
+      "relation_type": "ECOSYSTEM",
+      "edge_label": "CANN 智算云一体机",
+      "strength": "NORMAL"
+    },
+    {
+      "source_key": "huawei-ascend-core",
+      "target_key": "002042",
+      "relation_type": "ECOSYSTEM",
+      "edge_label": "阿克苏昇腾算力平台",
       "strength": "NORMAL"
     }
   ]

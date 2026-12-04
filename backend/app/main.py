@@ -20,7 +20,7 @@ from .schemas import HealthOut
 from .seed_loader import DEFAULT_SEED_PATH, load_seed_file
 from .services.sync_service import sync_market_snapshots
 
-APP_VERSION = "0.3.0-m3"
+APP_VERSION = "1.0.0-mvp"
 logger = logging.getLogger(__name__)
 
 

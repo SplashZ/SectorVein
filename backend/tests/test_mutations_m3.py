@@ -228,7 +228,7 @@ def test_multi_theme_isolation_and_non_destructive_delete(db_ctx):
 
     # Confirm huawei-ascend's 深南电路 profile is completely isolated & untouched
     ascend_detail = client.get(f"/api/themes/huawei-ascend/entities/{sn_id}").json()
-    assert ascend_detail["sub_segment"] == "高频高速PCB"
+    assert ascend_detail["sub_segment"] == "PCB·CCL·ABF载板"
     assert ascend_detail["status_tier"] == "CORE_LEADER"
     assert all("海外算力" not in p["product_name"] for p in ascend_detail["products"])
 

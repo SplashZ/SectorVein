@@ -119,10 +119,20 @@ def _iter_raw_records(payload: dict[str, Any]) -> list[dict[str, Any]]:
         if items:
             return items
 
-    # Format 2: Raw .cache/query_*.json -> payload.ai_list.data[] (with nested stock_list or child_list)
+    # Format 2: Raw .cache/query_*.json (ai_list.data[]) or query_code_*.json (stock_tree.data)
     inner = payload.get("payload") if isinstance(payload.get("payload"), dict) else payload
-    ai_data = (inner.get("ai_list") or {}).get("data") if isinstance(inner, dict) else None
-    if isinstance(ai_data, list):
+    raw_roots: list[dict[str, Any]] = []
+    if isinstance(inner, dict):
+        ai_data = (inner.get("ai_list") or {}).get("data")
+        if isinstance(ai_data, list):
+            raw_roots.extend(x for x in ai_data if isinstance(x, dict))
+        st_data = (inner.get("stock_tree") or {}).get("data")
+        if isinstance(st_data, dict):
+            raw_roots.append(st_data)
+        elif isinstance(st_data, list):
+            raw_roots.extend(x for x in st_data if isinstance(x, dict))
+
+    if raw_roots:
         def _walk_ai(node_obj: dict[str, Any], parent_seg: str) -> None:
             seg = str(node_obj.get("name") or node_obj.get("group_name") or parent_seg or "未分类赛道").strip()
             for st in node_obj.get("stock_list") or []:
@@ -141,9 +151,8 @@ def _iter_raw_records(payload: dict[str, Any]) -> list[dict[str, Any]]:
                 if isinstance(child, dict):
                     _walk_ai(child, seg)
 
-        for entry in ai_data:
-            if isinstance(entry, dict):
-                _walk_ai(entry, "")
+        for entry in raw_roots:
+            _walk_ai(entry, "")
         if items:
             return items
 

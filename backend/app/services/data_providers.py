@@ -204,109 +204,114 @@ class AkShareEastmoneyMarketProvider:
 
 
 class TencentQuoteMarketProvider:
-    """Fast & resilient batch A-share quote fallback using Tencent qt.gtimg.cn."""
+    """Fast & resilient batch A-share quote fallback using Tencent qt.gtimg.cn (auto-chunked for 50+ stocks)."""
 
     name = "tencent_qt"
+    CHUNK_SIZE = 50
 
     def fetch_quotes(self, stock_codes: list[str]) -> dict[str, MarketQuoteRecord]:
         if not stock_codes:
             return {}
 
-        symbols = [f"{stock_code_to_market_prefix(c)}{c.strip()}" for c in stock_codes]
-        url = f"https://qt.gtimg.cn/q={','.join(symbols)}"
-        with cn_data_network_context():
-            resp = requests.get(
-                url,
-                timeout=10,
-                headers={"User-Agent": "Mozilla/5.0", "Referer": "https://gu.qq.com/"},
-            )
-            resp.raise_for_status()
-
         results: dict[str, MarketQuoteRecord] = {}
-        for line in resp.text.splitlines():
-            line = line.strip()
-            if '="' not in line or "~" not in line:
-                continue
-            payload = line.split('="', 1)[1].rstrip('";')
-            parts = payload.split("~")
-            if len(parts) < 47:
-                continue
-            code = parts[2].strip()
-            if not code:
-                continue
+        with cn_data_network_context():
+            for i in range(0, len(stock_codes), self.CHUNK_SIZE):
+                chunk = stock_codes[i : i + self.CHUNK_SIZE]
+                symbols = [f"{stock_code_to_market_prefix(c)}{c.strip()}" for c in chunk]
+                url = f"https://qt.gtimg.cn/q={','.join(symbols)}"
+                resp = requests.get(
+                    url,
+                    timeout=10,
+                    headers={"User-Agent": "Mozilla/5.0", "Referer": "https://gu.qq.com/"},
+                )
+                resp.raise_for_status()
 
-            raw_ts = parts[30].strip() if len(parts) > 30 else ""
-            if len(raw_ts) >= 8 and raw_ts[:8].isdigit():
-                trade_date = f"{raw_ts[:4]}-{raw_ts[4:6]}-{raw_ts[6:8]}"
-            else:
-                trade_date = date.today().isoformat()
+                for line in resp.text.splitlines():
+                    line = line.strip()
+                    if '="' not in line or "~" not in line:
+                        continue
+                    payload = line.split('="', 1)[1].rstrip('";')
+                    parts = payload.split("~")
+                    if len(parts) < 47:
+                        continue
+                    code = parts[2].strip()
+                    if not code:
+                        continue
 
-            close_price = clean_float(parts[3], allow_negative=False, allow_zero=False, round_digits=2)
-            # If suspended or pre-open with price 0, fall back to previous close (parts[4])
-            if close_price is None:
-                close_price = clean_float(parts[4], allow_negative=False, allow_zero=False, round_digits=2)
+                    raw_ts = parts[30].strip() if len(parts) > 30 else ""
+                    if len(raw_ts) >= 8 and raw_ts[:8].isdigit():
+                        trade_date = f"{raw_ts[:4]}-{raw_ts[4:6]}-{raw_ts[6:8]}"
+                    else:
+                        trade_date = date.today().isoformat()
 
-            pct_chg = clean_float(parts[32], allow_negative=True, round_digits=2)
-            pe_ttm = clean_float(parts[39], allow_negative=False, allow_zero=False, round_digits=2)
-            total_mv = clean_float(parts[45], allow_negative=False, allow_zero=False, round_digits=2)
-            pb = clean_float(parts[46], allow_negative=False, allow_zero=False, round_digits=2)
+                    close_price = clean_float(parts[3], allow_negative=False, allow_zero=False, round_digits=2)
+                    if close_price is None:
+                        close_price = clean_float(parts[4], allow_negative=False, allow_zero=False, round_digits=2)
 
-            results[code] = MarketQuoteRecord(
-                stock_code=code,
-                trade_date=trade_date,
-                close_price=close_price,
-                pct_chg=pct_chg,
-                total_mv=total_mv,
-                pe_ttm=pe_ttm,
-                pb=pb,
-                data_source=self.name,
-            )
+                    pct_chg = clean_float(parts[32], allow_negative=True, round_digits=2)
+                    pe_ttm = clean_float(parts[39], allow_negative=False, allow_zero=False, round_digits=2)
+                    total_mv = clean_float(parts[45], allow_negative=False, allow_zero=False, round_digits=2)
+                    pb = clean_float(parts[46], allow_negative=False, allow_zero=False, round_digits=2)
+
+                    results[code] = MarketQuoteRecord(
+                        stock_code=code,
+                        trade_date=trade_date,
+                        close_price=close_price,
+                        pct_chg=pct_chg,
+                        total_mv=total_mv,
+                        pe_ttm=pe_ttm,
+                        pb=pb,
+                        data_source=self.name,
+                    )
         return results
 
 
 class SinaQuoteMarketProvider:
-    """Secondary fallback for price & pct_chg via Sina HQ quote API."""
+    """Secondary fallback for price & pct_chg via Sina HQ quote API (auto-chunked)."""
 
     name = "akshare_sina"
+    CHUNK_SIZE = 50
 
     def fetch_quotes(self, stock_codes: list[str]) -> dict[str, MarketQuoteRecord]:
         if not stock_codes:
             return {}
-        symbols = [f"{stock_code_to_market_prefix(c)}{c.strip()}" for c in stock_codes]
-        url = f"https://hq.sinajs.cn/list={','.join(symbols)}"
-        with cn_data_network_context():
-            resp = requests.get(
-                url,
-                timeout=10,
-                headers={"User-Agent": "Mozilla/5.0", "Referer": "https://finance.sina.com.cn"},
-            )
-            resp.raise_for_status()
-
         results: dict[str, MarketQuoteRecord] = {}
-        for line in resp.text.splitlines():
-            if '="' not in line:
-                continue
-            lhs, rhs = line.split('="', 1)
-            code = lhs.split("_")[-1][2:]
-            parts = rhs.rstrip('";').split(",")
-            if len(parts) < 32 or not code:
-                continue
-            prev_close = clean_float(parts[2], allow_negative=False, allow_zero=False)
-            price = clean_float(parts[3], allow_negative=False, allow_zero=False, round_digits=2) or prev_close
-            pct_chg = None
-            if price is not None and prev_close:
-                pct_chg = round((price - prev_close) / prev_close * 100.0, 2)
-            trade_date = parts[30].strip() if len(parts[30].strip()) == 10 else date.today().isoformat()
-            results[code] = MarketQuoteRecord(
-                stock_code=code,
-                trade_date=trade_date,
-                close_price=price,
-                pct_chg=pct_chg,
-                total_mv=None,
-                pe_ttm=None,
-                pb=None,
-                data_source=self.name,
-            )
+        with cn_data_network_context():
+            for i in range(0, len(stock_codes), self.CHUNK_SIZE):
+                chunk = stock_codes[i : i + self.CHUNK_SIZE]
+                symbols = [f"{stock_code_to_market_prefix(c)}{c.strip()}" for c in chunk]
+                url = f"https://hq.sinajs.cn/list={','.join(symbols)}"
+                resp = requests.get(
+                    url,
+                    timeout=10,
+                    headers={"User-Agent": "Mozilla/5.0", "Referer": "https://finance.sina.com.cn"},
+                )
+                resp.raise_for_status()
+
+                for line in resp.text.splitlines():
+                    if '="' not in line:
+                        continue
+                    lhs, rhs = line.split('="', 1)
+                    code = lhs.split("_")[-1][2:]
+                    parts = rhs.rstrip('";').split(",")
+                    if len(parts) < 32 or not code:
+                        continue
+                    prev_close = clean_float(parts[2], allow_negative=False, allow_zero=False)
+                    price = clean_float(parts[3], allow_negative=False, allow_zero=False, round_digits=2) or prev_close
+                    pct_chg = None
+                    if price is not None and prev_close:
+                        pct_chg = round((price - prev_close) / prev_close * 100.0, 2)
+                    trade_date = parts[30].strip() if len(parts[30].strip()) == 10 else date.today().isoformat()
+                    results[code] = MarketQuoteRecord(
+                        stock_code=code,
+                        trade_date=trade_date,
+                        close_price=price,
+                        pct_chg=pct_chg,
+                        total_mv=None,
+                        pe_ttm=None,
+                        pb=None,
+                        data_source=self.name,
+                    )
         return results
 
 

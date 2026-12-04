@@ -75,7 +75,7 @@ const SEG_FOOTER_TOGGLE_H = 34;
 const SEG_GAP_X = 22;
 const MID_RIGHT_GAP_X = 124;
 const CARD_GAP_Y = 14;
-const MID_ANCHOR_GAP_X = 110;
+const MID_ANCHOR_GAP_X = 136;
 
 export function makeSegmentKey(layerCode: string, subSegment: string): string {
   return `${layerCode}::${subSegment}`;

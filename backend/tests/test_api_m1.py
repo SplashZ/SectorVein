@@ -48,15 +48,15 @@ def test_health_and_themes_list(client: TestClient):
     body = res.json()
     assert body["status"] == "ok"
     assert body["themes_count"] == 1
-    assert body["entities_count"] == 13
+    assert body["entities_count"] == 58
 
     themes_res = client.get("/api/themes")
     assert themes_res.status_code == 200
     themes = themes_res.json()
     assert len(themes) == 1
     assert themes[0]["slug"] == "huawei-ascend"
-    assert themes[0]["a_share_count"] == 11
-    assert themes[0]["entity_count"] == 13
+    assert themes[0]["a_share_count"] == 55
+    assert themes[0]["entity_count"] == 58
 
 
 def test_graph_contract_and_core_anchor(client: TestClient):
@@ -65,8 +65,8 @@ def test_graph_contract_and_core_anchor(client: TestClient):
     data = res.json()
 
     assert [layer["code"] for layer in data["layers"]] == ["upstream", "midstream", "downstream"]
-    assert len(data["nodes"]) == 13
-    assert len(data["edges"]) == 15
+    assert len(data["nodes"]) == 58
+    assert len(data["edges"]) == 60
 
     core_id = data["theme"]["core_entity_id"]
     core_nodes = [n for n in data["nodes"] if n["entity_id"] == core_id]

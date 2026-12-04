@@ -15,7 +15,7 @@
 | **M1** | 视觉样板与图谱穿透（视觉拍板关） | `DONE` | 后端骨架 + 11 家 A 股 + 1 非上市中继；路径穿透 Vitest 5/5 + API pytest 4/4；0 重叠/0 报错 + 浏览器高清截图已交付 |
 | **M2** | 详情抽屉与 AkShare 多源同步 | `DONE` | 6 大投研模块抽屉 + ECharts 近 4 季/3 年双 Tab；多源降级与异常韧性测试 9/9 + 实盘 11/11 同步 + 浏览器 0 报错/截图验收 |
 | **M3** | 前端编辑、手动锁定与快速建档闭环 | `DONE` | CRUD + 多主题隔离 + jys-chain 适配 pytest 14/14；浏览器 6 位代码建档/内联编辑/加边/财务锁定 → F5 硬刷新持久化与移出清理全通 |
-| **M4** | 华为昇腾 25–40 家全链条标的与终验 | `NEXT` | 全量标的通过 `validate_seed.py`；30+ 节点 0 重叠 & 抽屉防遮挡 DOM 断言；`scripts/dev.ps1` 冷启动冒烟 + 终验截图 |
+| **M4** | 华为昇腾全链条强相关标的与终验 | `DONE` | 58 节点（55 强相关 A 股 + 2 非上市中继 + 1 锚点）`validate_seed.py` 0 错；55/55 实盘行情与财报全通；`scripts/dev.ps1` 冷启动冒烟 + 0 重叠/防遮挡浏览器终验截图已交付 |
 
 ---
 
@@ -60,12 +60,12 @@
 
 ---
 
-## M4：昇腾 25–40 家全链条标的与终验 Checklist（待启动）
+## M4：华为昇腾全链条强相关标的与终验 Checklist（已完成）
 
-- [ ] 基于 `jys-chain` 华为昇腾超节点全量树 + 权威信源核验，输出 25–40 家精选标的清单与依据表供用户确认
-- [ ] 补齐 `backend/data/seed_ascend.json` 并通过 `validate_seed.py` 0 缺漏/0 占位/0 孤立校验
-- [ ] 编写 `scripts/dev.ps1` Windows 一键启动脚本并执行删库冷启动冒烟
-- [ ] 门禁通过：30+ 节点同屏 0 重叠 + 分组容器包裹 + `1440×900` 抽屉防遮挡 DOM 断言 + 终验高清截图
+- [x] 基于 `jys-chain` 华为昇腾超节点全量树 + 权威信源核验，不设数量上限、按强相关性筛选输出全量标的清单、剔除说明与证据出处表并获用户确认
+- [x] 补齐 `backend/data/seed_ascend.json`（58 节点：1 核心锚点 + 2 非上市中继 + 55 A 股，60 条关系边）并通过 `validate_seed.py` 0 缺漏/0 占位/0 孤立校验
+- [x] 编写 `scripts/dev.ps1` Windows 一键启动脚本并执行 `-ResetDb` 删库冷启动冒烟
+- [x] 门禁通过：58 节点同屏 0 重叠 + Top-3 折叠展开首击无拦截 + `1440×900` 抽屉防遮挡 DOM 断言 + 55/55 实盘行情与财报同步 + 终验 5 张高清截图
 
 ---
 
@@ -103,3 +103,13 @@
     - 后端：`pytest backend/tests/ -v` → **14/14 PASSED**（含原子子表替换、核心锚点禁删、多主题隔离与非破坏性移出、财务锁定防覆盖/解锁恢复同步、`jys-chain` 假股过滤与夸大降级）；
     - 前端：`npm run test --prefix frontend` → **16/16 PASSED**；`npm run build --prefix frontend`（`tsc --noEmit && vite build`）→ **0 报错**；
     - 浏览器实景 F5 闭环 QA（`1440×900`，`http://127.0.0.1:5173/`）：`0` console error、`0` 4xx/5xx 失败；实测输入 `002463` 自动识别 `沪电股份` 实盘估值并入图（13→14 卡片 0 重叠）→ 内联修改壁垒 → 新增 `沪电股份→神州数码` 边并穿透下游 `科华数据` → 手动补录并锁定 `2026Q3`（`45.68亿 / 9.12亿 / 含锁定`）→ F5 硬刷新 100% 持久化 → UI 移出清理恢复 13 卡片。
+- **2026-12-04 · M4 华为昇腾 58 节点全链条扩充与终验通过（v1.0.0-mvp）**：
+  - 强相关全量标的库：`backend/data/seed_ascend.json` 经 `jys-chain` 华为昇腾超节点全量树与公开公告/华为伙伴名录交叉核验，在剔除 15 家假股/ST/弱相关/非 A 股后，扩充至 **58 节点（1 核心锚点 `华为昇腾` + 2 非上市中继 `华鲲振宇`/`黄河信产` + 55 强相关 A 股：上游 29 / 中游 12 / 下游 14）与 60 条关系边**；同步升级 `jys_adapter.py` 兼容原始 `stock_tree.data` 结构，并为 `TencentQuoteMarketProvider` / `SinaQuoteMarketProvider` 增加 50 股分片批查以支持大规模标的同步。
+  - 一键交付脚本：新增 `scripts/dev.ps1`（支持 `-ResetDb` 删库冷启动与 `-SkipBrowser`，自动校验种子、就绪探活并优雅清理子进程）。
+  - 终验细节修复：为 `SupplyChainEdge` 增加 `interactionWidth={0}` + `pointerEvents: 'none'` 彻底消除连线拦截赛道展开按钮问题；修正 `RelayEntityNode` 副标题按实体 `moat_tags[0]` 动态呈现伙伴级别；微调 `MID_ANCHOR_GAP_X = 136` 改善中继连线标签留白。
+  - 门禁全绿：
+    - 种子门禁：`python scripts/validate_seed.py backend/data/seed_ascend.json` → **PASS（0 错误，0 警告）**；`python scripts/test_validate_seed.py` → **8/8 OK**；
+    - 后端门禁：`pytest backend/tests/ -v` → **15/15 PASSED**；
+    - 前端门禁：`npm run test --prefix frontend` → **16/16 PASSED**；`npm run build --prefix frontend`（`tsc --noEmit && vite build`）→ **0 报错**（主入口 `117.75 KB`）；
+    - 冷启动与实盘全量同步：`scripts/dev.ps1 -ResetDb -SkipBrowser` 从零建库通过；`POST /api/sync/market`（`tencent_qt` 分片）**55/55 成功（0 失败）**；`POST /api/sync/financials`（`akshare_em`）**55/55 成功（385 条 4Q/3Y 季度年报，0 失败）**；
+    - 浏览器 58 节点终验 QA（`1440×900`，`http://127.0.0.1:5173/`）：`0` console error、`0` 4xx/5xx 失败；Top-3 默认折叠态（35 卡）、展开多赛道（40–44 卡）与 `仅看核心`（8 卡）均 **0 重叠**；首击 `散热/液冷 展开其余 +5 家` 一次通过无遮挡；实测 `远东传动 → 黄河信产（认证级）→ 华为昇腾`（防遮挡 `56.0px`）与 `英维克`（核心龙头 `1/8`、防遮挡 `336.5px`、ECharts `363×210` 渲染正常）并交付 5 张高清终验截图。

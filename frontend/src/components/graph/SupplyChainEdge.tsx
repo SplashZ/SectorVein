@@ -127,12 +127,14 @@ export function SupplyChainEdge({
         id={id}
         path={edgePath}
         markerEnd={markerEnd}
+        interactionWidth={0}
         className={isHighlighted && relationType !== 'EQUITY' ? 'edge-flow-active' : undefined}
         style={{
           stroke: strokeColor,
           strokeWidth,
           strokeDasharray: dashArray,
           opacity,
+          pointerEvents: 'none',
           transition: 'opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), stroke 180ms ease, stroke-width 180ms ease',
         }}
       />

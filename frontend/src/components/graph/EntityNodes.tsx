@@ -467,7 +467,9 @@ export function RelayEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
     minPx: 13,
     maxPx: 21,
   });
-  const subText = `${entity.industry ?? '生态中继实体'} · 领先级整机伙伴`;
+  const subText = [entity.industry ?? '生态中继实体', entity.moat_tags[0] ?? '整机生态伙伴']
+    .filter(Boolean)
+    .join(' · ');
   const subPx = computeAutoFitFontSize(subText, {
     basePx: 12,
     zoom,
