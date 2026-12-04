@@ -1,22 +1,42 @@
-import { useCallback, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ReactFlowProvider } from '@xyflow/react';
-import { AlertCircle, Radio } from 'lucide-react';
-import { fetchSyncStatus, fetchThemeGraph } from './api/client';
-import { M1PreviewDrawer } from './components/drawer/M1PreviewDrawer';
+import { AlertCircle, AlertTriangle, CheckCircle2, Radio, X } from 'lucide-react';
+import {
+  fetchSyncStatus,
+  fetchThemeGraph,
+  triggerFinancialsSync,
+  triggerMarketSync,
+  type SyncTriggerPayload,
+} from './api/client';
+import { StockDetailDrawer } from './components/drawer/StockDetailDrawer';
 import { SupplyChainCanvas } from './components/graph/SupplyChainCanvas';
 import { TopToolbar } from './components/layout/TopToolbar';
-import type { GraphNodeData, QuickFilter } from './types/graph';
+import type { GraphNodeData, QuickFilter, SyncLog } from './types/graph';
+import { formatSyncTimestamp } from './utils/financialFormat';
 import { MAX_VISIBLE_PER_SEGMENT, makeSegmentKey } from './utils/graphLayout';
 import { computeHighlightState, filterGraph } from './utils/graphTraversal';
 
 const DEFAULT_THEME_SLUG = 'huawei-ascend';
 
+interface ToastNotice {
+  tone: 'success' | 'warning' | 'error';
+  text: string;
+}
+
 export function App() {
+  const queryClient = useQueryClient();
   const [selectedEntityId, setSelectedEntityId] = useState<number | null>(null);
   const [filter, setFilter] = useState<QuickFilter>('ALL');
   const [expandedSegments, setExpandedSegments] = useState<Set<string>>(() => new Set());
   const [resetSignal, setResetSignal] = useState(0);
+  const [toast, setToast] = useState<ToastNotice | null>(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
   const {
     data: graph,
@@ -30,6 +50,42 @@ export function App() {
   const { data: syncStatus } = useQuery({
     queryKey: ['sync-status'],
     queryFn: fetchSyncStatus,
+  });
+
+  const handleSyncFinished = useCallback(
+    async (res: SyncLog) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['theme-graph', DEFAULT_THEME_SLUG] }),
+        queryClient.invalidateQueries({ queryKey: ['entity-detail'] }),
+        queryClient.invalidateQueries({ queryKey: ['sync-status'] }),
+      ]);
+      const tone: ToastNotice['tone'] =
+        res.status === 'SUCCESS' ? 'success' : res.status === 'PARTIAL' ? 'warning' : 'error';
+      setToast({ tone, text: res.message });
+    },
+    [queryClient],
+  );
+
+  const marketSyncMutation = useMutation({
+    mutationFn: (payload: SyncTriggerPayload) => triggerMarketSync(payload),
+    onSuccess: handleSyncFinished,
+    onError: (err) => {
+      setToast({
+        tone: 'error',
+        text: `行情同步请求失败：${err instanceof Error ? err.message : '网络异常'}`,
+      });
+    },
+  });
+
+  const financialsSyncMutation = useMutation({
+    mutationFn: (payload: SyncTriggerPayload) => triggerFinancialsSync(payload),
+    onSuccess: handleSyncFinished,
+    onError: (err) => {
+      setToast({
+        tone: 'error',
+        text: `财报同步请求失败：${err instanceof Error ? err.message : '网络异常'}`,
+      });
+    },
   });
 
   const filtered = useMemo(() => {
@@ -79,7 +135,6 @@ export function App() {
       if (entityId !== null) {
         const target = nodeMap.get(entityId);
         if (target) {
-          // If the target was filtered out by active filter, switch back to ALL so user always sees it
           if (!filtered.nodes.some((n) => n.entity_id === entityId)) {
             setFilter('ALL');
           }
@@ -103,6 +158,36 @@ export function App() {
     setSelectedEntityId(null);
     setResetSignal((n) => n + 1);
   }, []);
+
+  const handleSyncAllMarket = useCallback(() => {
+    marketSyncMutation.mutate({ theme_slug: DEFAULT_THEME_SLUG });
+  }, [marketSyncMutation]);
+
+  const handleSyncAllFinancials = useCallback(() => {
+    financialsSyncMutation.mutate({ theme_slug: DEFAULT_THEME_SLUG });
+  }, [financialsSyncMutation]);
+
+  const handleSyncStockMarket = useCallback(
+    (stockCode: string) => {
+      marketSyncMutation.mutate({ theme_slug: DEFAULT_THEME_SLUG, stock_codes: [stockCode] });
+    },
+    [marketSyncMutation],
+  );
+
+  const handleSyncStockFinancials = useCallback(
+    (stockCode: string) => {
+      financialsSyncMutation.mutate({ theme_slug: DEFAULT_THEME_SLUG, stock_codes: [stockCode] });
+    },
+    [financialsSyncMutation],
+  );
+
+  const marketLog = syncStatus?.market ?? null;
+  const finLog = syncStatus?.financials ?? null;
+  const hasSyncAlert =
+    marketLog?.status === 'FAILED' ||
+    marketLog?.status === 'PARTIAL' ||
+    finLog?.status === 'FAILED' ||
+    finLog?.status === 'PARTIAL';
 
   if (isLoading) {
     return (
@@ -134,9 +219,13 @@ export function App() {
         theme={graph.theme}
         nodes={graph.nodes}
         filter={filter}
+        isSyncingMarket={marketSyncMutation.isPending}
+        isSyncingFinancials={financialsSyncMutation.isPending}
         onFilterChange={setFilter}
         onSelectNode={handleSelectEntity}
         onResetView={handleResetView}
+        onSyncMarket={handleSyncAllMarket}
+        onSyncFinancials={handleSyncAllFinancials}
       />
 
       <main className="relative flex-1 overflow-hidden">
@@ -154,28 +243,86 @@ export function App() {
           />
         </ReactFlowProvider>
 
-        {/* Bottom-right subtle status badge */}
+        {/* Sync result editorial toast */}
+        {toast && (
+          <div
+            data-testid="sync-toast"
+            className={[
+              'fixed left-1/2 top-[68px] z-50 flex max-w-xl -translate-x-1/2 items-center gap-2 rounded-xl border px-3.5 py-2 text-[12px] font-medium shadow-lg backdrop-blur-md',
+              toast.tone === 'success'
+                ? 'border-emerald-200 bg-white/95 text-emerald-800'
+                : toast.tone === 'warning'
+                  ? 'border-amber-200 bg-amber-50/95 text-amber-800'
+                  : 'border-red-200 bg-red-50/95 text-red-700',
+            ].join(' ')}
+          >
+            {toast.tone === 'success' ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+            ) : toast.tone === 'warning' ? (
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+            ) : (
+              <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
+            )}
+            <span className="truncate">{toast.text}</span>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              aria-label="关闭通知"
+              className="ml-1 rounded p-0.5 opacity-60 hover:opacity-100"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Bottom-right live sync status pill */}
         <div
+          data-testid="sync-status-pill"
           style={{
             right: effectiveSelectedId !== null ? 456 : 16,
             transition: 'right 220ms cubic-bezier(0.22, 1, 0.36, 1)',
           }}
-          className="pointer-events-none fixed bottom-4 z-20 flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/92 px-3 py-1.5 text-[11px] text-ink-secondary shadow-sm backdrop-blur-sm"
+          title={
+            [
+              marketLog ? `行情：${marketLog.message}（源：${marketLog.provider_used}）` : '行情尚未同步',
+              finLog ? `财报：${finLog.message}（源：${finLog.provider_used}）` : '财报尚未同步',
+            ].join('\n')
+          }
+          className={[
+            'fixed bottom-4 z-20 flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] shadow-sm backdrop-blur-sm',
+            hasSyncAlert
+              ? 'border-red-200/90 bg-red-50/95 text-red-700'
+              : 'border-slate-200/90 bg-white/92 text-ink-secondary',
+          ].join(' ')}
         >
-          <Radio className="h-3 w-3 text-emerald-500" />
-          <span>
-            {syncStatus?.market?.finished_at
-              ? `行情同步于 ${syncStatus.market.finished_at.slice(0, 16)}`
-              : 'M1.6 地图语义缩放 · 滚轮/点赛道切宏观与细节'}
+          {hasSyncAlert ? (
+            <AlertTriangle className="h-3 w-3 shrink-0 text-red-500" />
+          ) : (
+            <Radio className="h-3 w-3 shrink-0 text-emerald-500" />
+          )}
+          <span className="tabular-nums">
+            {marketLog?.finished_at ? (
+              <>
+                行情 {formatSyncTimestamp(marketLog.finished_at)}
+                {finLog?.finished_at ? ` · 财报 ${formatSyncTimestamp(finLog.finished_at)}` : ''}
+                {hasSyncAlert ? '（存在同步异常）' : ''}
+              </>
+            ) : (
+              '尚未同步实盘行情 · 可点右上角同步'
+            )}
           </span>
         </div>
 
         {effectiveSelectedId !== null && (
-          <M1PreviewDrawer
+          <StockDetailDrawer
             themeSlug={graph.theme.slug}
             entityId={effectiveSelectedId}
             corePaths={highlight.corePaths}
             nodeMap={nodeMap}
+            isSyncingMarket={marketSyncMutation.isPending}
+            isSyncingFinancials={financialsSyncMutation.isPending}
+            onSyncStockMarket={handleSyncStockMarket}
+            onSyncStockFinancials={handleSyncStockFinancials}
             onClose={() => setSelectedEntityId(null)}
             onSelectEntity={handleSelectEntity}
           />

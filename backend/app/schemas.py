@@ -162,6 +162,11 @@ class EntityDetailOut(_Schema):
     financials_annual: list[FinancialReportOut]
 
 
+class SyncTriggerRequest(BaseModel):
+    theme_slug: str | None = None
+    stock_codes: list[str] | None = None
+
+
 class SyncLogOut(_Schema):
     sync_type: str
     status: str

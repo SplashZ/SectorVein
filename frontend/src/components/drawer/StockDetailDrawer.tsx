@@ -1,25 +1,41 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
   Award,
+  BarChart3,
   BookOpen,
   Building2,
   Crown,
+  ExternalLink,
   GitBranch,
-  Layers,
   Package,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   X,
 } from 'lucide-react';
 import { fetchEntityDetail } from '../../api/client';
 import type { Credibility, GraphNodeData, RelationTier, StatusTier } from '../../types/graph';
+import {
+  formatMultiple,
+  formatPercent,
+  formatPrice,
+  formatYuanYi,
+  getAshareDeltaClass,
+  getAsharePillClass,
+} from '../../utils/financialFormat';
+import { FinancialMiniChart, type FinancialPeriodTab } from './FinancialMiniChart';
 
-interface M1PreviewDrawerProps {
+interface StockDetailDrawerProps {
   themeSlug: string;
   entityId: number;
   corePaths: number[][];
   nodeMap: Map<number, GraphNodeData>;
+  isSyncingMarket?: boolean;
+  isSyncingFinancials?: boolean;
+  onSyncStockMarket?: (stockCode: string) => void;
+  onSyncStockFinancials?: (stockCode: string) => void;
   onClose: () => void;
   onSelectEntity: (entityId: number) => void;
 }
@@ -67,23 +83,41 @@ const SOURCE_LABEL: Record<string, string> = {
   INTERVIEW: '调研纪要',
 };
 
-export function M1PreviewDrawer({
+const DATA_SOURCE_LABEL: Record<string, string> = {
+  akshare_em: '东财',
+  tencent_qt: '腾讯行情',
+  akshare_sina: '新浪财经',
+  baostock: 'Baostock',
+  manual: '人工录入',
+};
+
+export function StockDetailDrawer({
   themeSlug,
   entityId,
   corePaths,
   nodeMap,
+  isSyncingMarket = false,
+  isSyncingFinancials = false,
+  onSyncStockMarket,
+  onSyncStockFinancials,
   onClose,
   onSelectEntity,
-}: M1PreviewDrawerProps) {
+}: StockDetailDrawerProps) {
+  const [periodTab, setPeriodTab] = useState<FinancialPeriodTab>('QUARTER');
+
   const { data, isLoading, error } = useQuery({
     queryKey: ['entity-detail', themeSlug, entityId],
     queryFn: () => fetchEntityDetail(themeSlug, entityId),
   });
 
+  const activeReports =
+    periodTab === 'QUARTER' ? data?.financials_quarterly ?? [] : data?.financials_annual ?? [];
+  const latestReport = activeReports.length > 0 ? activeReports[activeReports.length - 1] : null;
+
   return (
     <aside
       data-testid="detail-drawer"
-      className="fixed bottom-0 right-0 top-14 z-40 flex w-[440px] flex-col border-l border-slate-200/90 bg-white/95 shadow-drawer backdrop-blur-md"
+      className="fixed bottom-0 right-0 top-14 z-40 flex w-[440px] flex-col border-l border-slate-200/90 bg-white/96 shadow-drawer backdrop-blur-md"
     >
       {isLoading && (
         <div className="flex flex-1 items-center justify-center text-[13px] text-slate-400">
@@ -99,7 +133,7 @@ export function M1PreviewDrawer({
 
       {data && (
         <>
-          {/* 1. Drawer Header */}
+          {/* 1. Drawer Header + Live Market Valuation Strip */}
           <div className="shrink-0 border-b border-slate-100 px-5 py-4">
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -134,7 +168,7 @@ export function M1PreviewDrawer({
               </button>
             </div>
 
-            <div className="mt-3 flex flex-wrap items-center gap-2">
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
               <span
                 className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                   (TIER_LABEL[data.relation_tier] ?? TIER_LABEL.DIRECT).className
@@ -153,11 +187,103 @@ export function M1PreviewDrawer({
                 {data.layer_name.split('：')[0]}
               </span>
             </div>
+
+            {/* Live Valuation Strip for A-Share Entities */}
+            {data.entity_type === 'A_SHARE' && (
+              <div
+                data-testid="market-valuation-strip"
+                className="mt-3 rounded-xl border border-slate-200/80 bg-slate-50/85 px-3 py-2.5"
+              >
+                {data.market ? (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-baseline gap-2">
+                        <span className="tabular-nums text-[18px] font-bold tracking-tight text-ink-primary">
+                          ¥{formatPrice(data.market.close_price)}
+                        </span>
+                        <span
+                          className={`tabular-nums rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${getAsharePillClass(
+                            data.market.pct_chg,
+                          )}`}
+                        >
+                          {formatPercent(data.market.pct_chg, true)}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                        <span className="tabular-nums">
+                          {data.market.trade_date} ·{' '}
+                          {DATA_SOURCE_LABEL[data.market.data_source] ?? data.market.data_source}
+                        </span>
+                        {data.stock_code && onSyncStockMarket && (
+                          <button
+                            type="button"
+                            disabled={isSyncingMarket}
+                            onClick={() => onSyncStockMarket(data.stock_code!)}
+                            title="刷新该股最新行情与估值"
+                            className="rounded p-0.5 text-slate-400 transition hover:bg-white hover:text-blue-600 disabled:opacity-50"
+                          >
+                            <RefreshCw className={`h-3 w-3 ${isSyncingMarket ? 'animate-spin' : ''}`} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="mt-2 grid grid-cols-3 gap-2 border-t border-slate-200/70 pt-2">
+                      <div>
+                        <div className="text-[10px] text-slate-400">总市值</div>
+                        <div className="tabular-nums text-[12px] font-semibold text-ink-primary">
+                          {formatYuanYi(data.market.total_mv)}
+                        </div>
+                      </div>
+                      <div
+                        title={
+                          data.market.pe_ttm === null
+                            ? '亏损或暂无有效市盈率（已按投研规范清洗为空，不展示负 PE）'
+                            : '动态市盈率 PE(TTM)'
+                        }
+                      >
+                        <div className="text-[10px] text-slate-400">PE (TTM)</div>
+                        <div className="tabular-nums text-[12px] font-semibold text-ink-primary">
+                          {formatMultiple(data.market.pe_ttm)}
+                        </div>
+                      </div>
+                      <div
+                        title={
+                          data.market.pb === null
+                            ? '暂无有效市净率数据'
+                            : '市净率 PB'
+                        }
+                      >
+                        <div className="text-[10px] text-slate-400">市净率 PB</div>
+                        <div className="tabular-nums text-[12px] font-semibold text-ink-primary">
+                          {formatMultiple(data.market.pb)}
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                    <span>尚未拉取该标的实时行情与估值</span>
+                    {data.stock_code && onSyncStockMarket && (
+                      <button
+                        type="button"
+                        disabled={isSyncingMarket}
+                        onClick={() => onSyncStockMarket(data.stock_code!)}
+                        className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-white px-2 py-0.5 text-[11px] font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-60"
+                      >
+                        <RefreshCw className={`h-3 w-3 ${isSyncingMarket ? 'animate-spin' : ''}`} />
+                        {isSyncingMarket ? '同步中...' : '同步行情'}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
-          {/* Scrollable body */}
+          {/* Scrollable 6-Module Research Body */}
           <div className="editorial-scroll flex-1 space-y-4 overflow-y-auto px-5 py-4">
-            {/* 1.5 Chain & Segment Status Standing Card */}
+            {/* Chain & Segment Status Standing Card */}
             {data.entity_type === 'A_SHARE' && (
               <section
                 data-testid="status-standing-card"
@@ -332,21 +458,124 @@ export function M1PreviewDrawer({
               </p>
             </section>
 
-            {/* 5. Fundamentals Preview Banner (Full ECharts & AkShare in M2) */}
-            <section className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-3.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-primary">
-                  <Layers className="h-3.5 w-3.5 text-slate-500" />
-                  基本面估值与近 4 季 / 3 年财务趋势
+            {/* 5. Fundamentals & Decluttered ECharts Bar Chart (A-Share) */}
+            {data.entity_type === 'A_SHARE' && (
+              <section data-testid="fundamentals-section" className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-primary">
+                    <BarChart3 className="h-3.5 w-3.5 text-blue-600" />
+                    基本面核心指标与财务趋势
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {latestReport && (
+                      <span className="tabular-nums rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                        {periodTab === 'QUARTER' ? '单季' : '年报'} {latestReport.report_period}
+                      </span>
+                    )}
+                    {data.stock_code && onSyncStockFinancials && (
+                      <button
+                        type="button"
+                        disabled={isSyncingFinancials}
+                        onClick={() => onSyncStockFinancials(data.stock_code!)}
+                        title="同步该标的近 4 季及近 3 年财报"
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary transition hover:border-blue-300 hover:text-blue-700 disabled:opacity-50"
+                      >
+                        <RefreshCw className={`h-2.5 w-2.5 ${isSyncingFinancials ? 'animate-spin' : ''}`} />
+                        刷新
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <span className="rounded-full bg-slate-200/80 px-2 py-0.5 text-[10px] font-medium text-slate-600">
-                  M2 接入 AkShare 实盘
-                </span>
-              </div>
-              <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
-                M1 聚焦宽屏图谱布局、地位分化与路径穿透验收，不填充虚拟财务数字；M2 将接入多源自动降级同步并渲染 ECharts 研报风柱状图。
-              </p>
-            </section>
+
+                {/* 6-Cell Latest-Period Metrics Grid */}
+                {latestReport && (
+                  <div
+                    data-testid="fundamentals-kpi-grid"
+                    className="grid grid-cols-3 gap-2"
+                  >
+                    <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2">
+                      <div className="text-[10px] text-slate-400">营业收入</div>
+                      <div className="tabular-nums mt-0.5 text-[13px] font-bold text-ink-primary">
+                        {formatYuanYi(latestReport.revenue)}
+                      </div>
+                      <div
+                        className={`tabular-nums text-[10px] font-medium ${getAshareDeltaClass(
+                          latestReport.revenue_yoy,
+                        )}`}
+                      >
+                        同比 {formatPercent(latestReport.revenue_yoy, true, 1)}
+                      </div>
+                    </div>
+
+                    <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2">
+                      <div className="text-[10px] text-slate-400">归母净利润</div>
+                      <div className="tabular-nums mt-0.5 text-[13px] font-bold text-ink-primary">
+                        {formatYuanYi(latestReport.net_profit)}
+                      </div>
+                      <div
+                        className={`tabular-nums text-[10px] font-medium ${getAshareDeltaClass(
+                          latestReport.net_profit_yoy,
+                        )}`}
+                      >
+                        同比 {formatPercent(latestReport.net_profit_yoy, true, 1)}
+                      </div>
+                    </div>
+
+                    <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2">
+                      <div className="text-[10px] text-slate-400">销售毛利率</div>
+                      <div className="tabular-nums mt-0.5 text-[13px] font-bold text-ink-primary">
+                        {formatPercent(latestReport.gross_margin, false, 1)}
+                      </div>
+                      <div className="text-[10px] text-slate-400">盈利质量</div>
+                    </div>
+
+                    <div className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2">
+                      <div className="text-[10px] text-slate-400">销售净利率</div>
+                      <div className="tabular-nums mt-0.5 text-[13px] font-bold text-ink-primary">
+                        {formatPercent(latestReport.net_margin, false, 1)}
+                      </div>
+                      <div className="text-[10px] text-slate-400">净利水平</div>
+                    </div>
+
+                    <div
+                      title={
+                        latestReport.rd_ratio === null
+                          ? '该报告期未单独披露研发费用或暂无数据'
+                          : '研发费用占营业收入比例'
+                      }
+                      className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2"
+                    >
+                      <div className="text-[10px] text-slate-400">研发费用率</div>
+                      <div className="tabular-nums mt-0.5 text-[13px] font-bold text-ink-primary">
+                        {formatPercent(latestReport.rd_ratio, false, 2)}
+                      </div>
+                      <div className="text-[10px] text-slate-400">技术投入</div>
+                    </div>
+
+                    <div
+                      title={latestReport.roe === null ? '该报告期暂无 ROE 数据' : '净资产收益率 ROE'}
+                      className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2"
+                    >
+                      <div className="text-[10px] text-slate-400">ROE</div>
+                      <div className="tabular-nums mt-0.5 text-[13px] font-bold text-ink-primary">
+                        {formatPercent(latestReport.roe, false, 2)}
+                      </div>
+                      <div className="text-[10px] text-slate-400">资本回报</div>
+                    </div>
+                  </div>
+                )}
+
+                {/* ECharts 4Q / 3Y Mini Bar Chart */}
+                <FinancialMiniChart
+                  reports={activeReports}
+                  periodTab={periodTab}
+                  onPeriodTabChange={setPeriodTab}
+                  stockCode={data.stock_code}
+                  isSyncing={isSyncingFinancials}
+                  onSyncStockFinancials={onSyncStockFinancials}
+                />
+              </section>
+            )}
 
             {/* 6. Evidences */}
             {data.evidences.length > 0 && (
@@ -366,11 +595,24 @@ export function M1PreviewDrawer({
                           <Sparkles className="h-2.5 w-2.5 text-blue-600" />
                           {SOURCE_LABEL[ev.source_type] ?? ev.source_type}
                         </span>
-                        {ev.published_date && (
-                          <span className="tabular-nums text-[10px] text-slate-400">
-                            {ev.published_date}
-                          </span>
-                        )}
+                        <div className="flex items-center gap-2">
+                          {ev.published_date && (
+                            <span className="tabular-nums text-[10px] text-slate-400">
+                              {ev.published_date}
+                            </span>
+                          )}
+                          {ev.url && (
+                            <a
+                              href={ev.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-0.5 text-[10px] font-medium text-blue-600 hover:underline"
+                            >
+                              原文
+                              <ExternalLink className="h-2.5 w-2.5" />
+                            </a>
+                          )}
+                        </div>
                       </div>
                       <div className="mt-1.5 font-semibold text-ink-primary">{ev.title}</div>
                       <p className="mt-1 leading-relaxed text-ink-secondary">{ev.excerpt}</p>

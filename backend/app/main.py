@@ -3,19 +3,30 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import logging
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .config import enable_scheduler
 from .database import SessionLocal, get_db, init_db
 from .models import Entity, Theme
+from .routers import sync as sync_router
 from .routers import themes as themes_router
 from .schemas import HealthOut
 from .seed_loader import DEFAULT_SEED_PATH, load_seed_file
+from .services.sync_service import sync_market_snapshots
 
-APP_VERSION = "0.1.0-m1"
+APP_VERSION = "0.2.0-m2"
+logger = logging.getLogger(__name__)
+
+
+def _scheduled_market_sync() -> None:
+    with SessionLocal() as db:
+        result = sync_market_snapshots(db)
+        logger.info("Scheduled market sync finished: %s (%s)", result.status, result.message)
 
 
 @asynccontextmanager
@@ -24,7 +35,29 @@ async def lifespan(_app: FastAPI):
     if DEFAULT_SEED_PATH.exists():
         with SessionLocal() as db:
             load_seed_file(db, DEFAULT_SEED_PATH, skip_if_exists=True)
-    yield
+
+    scheduler = None
+    if enable_scheduler():
+        from apscheduler.schedulers.background import BackgroundScheduler
+
+        scheduler = BackgroundScheduler(timezone="Asia/Shanghai")
+        scheduler.add_job(
+            _scheduled_market_sync,
+            trigger="cron",
+            day_of_week="mon-fri",
+            hour=15,
+            minute=35,
+            id="daily_market_sync",
+            replace_existing=True,
+        )
+        scheduler.start()
+        logger.info("APScheduler started (post-close market sync at 15:35 CST)")
+
+    try:
+        yield
+    finally:
+        if scheduler is not None:
+            scheduler.shutdown(wait=False)
 
 
 def create_app() -> FastAPI:
@@ -59,6 +92,7 @@ def create_app() -> FastAPI:
         )
 
     app.include_router(themes_router.router)
+    app.include_router(sync_router.router)
     return app
 
 

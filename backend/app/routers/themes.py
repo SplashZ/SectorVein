@@ -13,7 +13,6 @@ from ..models import (
     Entity,
     FinancialReport,
     MarketSnapshot,
-    SyncLog,
     Theme,
     ThemeEntity,
     ThemeLayer,
@@ -28,8 +27,6 @@ from ..schemas import (
     NeighborEntityOut,
     ResearchEvidenceOut,
     SuppliedProductOut,
-    SyncLogOut,
-    SyncStatusOut,
     ThemeGraphOut,
     ThemeLayerOut,
     ThemeSummaryOut,
@@ -316,26 +313,3 @@ def get_theme_entity_detail(slug: str, entity_id: int, db: Session = Depends(get
         financials_quarterly=[FinancialReportOut.model_validate(r) for r in reversed(fin_q)],
         financials_annual=[FinancialReportOut.model_validate(r) for r in reversed(fin_a)],
     )
-
-
-@router.get("/sync/status", response_model=SyncStatusOut)
-def get_sync_status(db: Session = Depends(get_db)) -> SyncStatusOut:
-    def _latest(sync_type: str) -> SyncLogOut | None:
-        log = db.scalar(
-            select(SyncLog).where(SyncLog.sync_type == sync_type).order_by(SyncLog.id.desc()).limit(1)
-        )
-        if log is None:
-            return None
-        return SyncLogOut(
-            sync_type=log.sync_type,
-            status=log.status,
-            total_count=log.total_count,
-            success_count=log.success_count,
-            failed_items=_safe_json_list(log.failed_items_json),
-            provider_used=log.provider_used,
-            started_at=log.started_at,
-            finished_at=log.finished_at,
-            message=log.message,
-        )
-
-    return SyncStatusOut(market=_latest("MARKET"), financials=_latest("FINANCIALS"))

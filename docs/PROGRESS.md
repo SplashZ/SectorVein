@@ -13,8 +13,8 @@
 | :--- | :--- | :--- | :--- |
 | **M0** | 规范与门禁落盘 | `DONE` | 4 份唯一事实源文档齐备；`validate_seed.py` 正负向自测全绿；Git 初始化提交 |
 | **M1** | 视觉样板与图谱穿透（视觉拍板关） | `DONE` | 后端骨架 + 11 家 A 股 + 1 非上市中继；路径穿透 Vitest 5/5 + API pytest 4/4；0 重叠/0 报错 + 浏览器高清截图已交付 |
-| **M2** | 详情抽屉与 AkShare 多源同步 | `NEXT` | 6 大投研模块抽屉 + ECharts 近 4 季/3 年双 Tab；多源降级与异常韧性测试；浏览器实操 + 0 报错 + 截图验收 |
-| **M3** | 前端编辑、手动锁定与快速建档闭环 | `PENDING` | CRUD + 多主题隔离 pytest；前端新增/修改/删边/手动覆盖财务 → F5 硬刷新持久化核对 |
+| **M2** | 详情抽屉与 AkShare 多源同步 | `DONE` | 6 大投研模块抽屉 + ECharts 近 4 季/3 年双 Tab；多源降级与异常韧性测试 9/9 + 实盘 11/11 同步 + 浏览器 0 报错/截图验收 |
+| **M3** | 前端编辑、手动锁定与快速建档闭环 | `NEXT` | CRUD + 多主题隔离 pytest；前端新增/修改/删边/手动覆盖财务 → F5 硬刷新持久化核对 |
 | **M4** | 华为昇腾 25–40 家全链条标的与终验 | `PENDING` | 全量标的通过 `validate_seed.py`；30+ 节点 0 重叠 & 抽屉防遮挡 DOM 断言；`scripts/dev.ps1` 冷启动冒烟 + 终验截图 |
 
 ---
@@ -42,12 +42,12 @@
 
 ---
 
-## M2：详情抽屉与 AkShare 多源同步 Checklist（待启动）
+## M2：详情抽屉与 AkShare 多源同步 Checklist（已完成）
 
-- [ ] 实现右侧 `440px` 磨砂详情抽屉（6 大精炼模块 + 上下游邻接跳转 + 空态兜底）
-- [ ] 实现 ECharts 研报风近 4 季 / 近 3 年双 Tab 迷你柱状图
-- [ ] 实现 `DataProvider` 多源降级同步管线（东财批量行情→新浪/腾讯；东财财报→Baostock/新浪；`BYPASS_PROXY_FOR_CN_DATA` 可配开关；`NaN`/负 PE 清洗；单股失败隔离；`manual_override` 保护）
-- [ ] 门禁通过：真实多股同步冒烟 + 异常韧性测试 + 浏览器实操交互与截图验收
+- [x] 实现右侧 `440px` 磨砂详情抽屉（6 大精炼模块 + 估值条 + 上下游邻接跳转 + 空态兜底）
+- [x] 实现 ECharts 研报风近 4 季 / 近 3 年双 Tab 迷你柱状图（含负净利柔和绿色向下柱）
+- [x] 实现 `DataProvider` 多源降级同步管线（东财批量行情→腾讯/新浪；东财单季/年报+研发率→新浪/Baostock；`BYPASS_PROXY_FOR_CN_DATA` 可配开关；`NaN`/负 PE 清洗；单股失败隔离；`manual_override` 保护）
+- [x] 门禁通过：真实 11 家 A 股多源同步冒烟 + 异常韧性测试（pytest 9/9）+ 前端 Vitest 14/14 + 浏览器实操交互与 4 张高清截图验收
 
 ---
 
@@ -88,3 +88,11 @@
   - 交互升级：引入不跳变坐标的**三档语义缩放（`zoomLod.ts`：`全景 < 72%` 宏观大字地标与主干流向 / `标准 72%–108%` 标准卡 / `细节 ≥ 108%` 原地展开主供产品与连线品类标签）**、点击任意赛道标题平滑飞入 `122%` 细节特写，及左下角 `视角：全景 | 标准 | 细节` 地图缩放标尺。
   - 门禁全绿：`npm run test --prefix frontend`（**12/12 PASSED**，含 `zoomLod.test.ts` 4 项阈值单测）、`npm run build --prefix frontend`（`tsc --noEmit && vite build` 0 错）。
   - 浏览器实景 QA：0 console error、0 4xx/5xx 失败；实测 `全景 60%`（13/13 `macro` 大字无代码 + 0 重叠）、`标准 82%`（13/13）、点击 `昇腾整机OEM` 飞入 `细节 122%`（13/13 `detail` + 11/11 主供产品行 + 15/15 连线标签）。
+- **2026-12-04 · M2 详情抽屉、ECharts 迷你柱状图与多源降级同步通过**：
+  - 后端同步管线：`backend/app/config.py`（`.env` `BYPASS_PROXY_FOR_CN_DATA` 开关）、`backend/app/services/data_providers.py`（行情主源 `akshare_em` [带 5 分钟限流冷却] → 自动降级 `tencent_qt` → `akshare_sina`；财报主源东财单季/年报+单次轻量研发费拉取 → 自动降级新浪摘要 → Baostock；`NaN`/`Inf`/负 PE 严格清洗为 `null`）、`backend/app/services/sync_service.py`（单股异常隔离、指数退避重试、`manual_override=True` 硬锁定保护、`sync_logs` 留痕）、`backend/app/routers/sync.py`（`POST /api/sync/market`、`POST /api/sync/financials`、`GET /api/sync/status`）及 `main.py` 可选 APScheduler 盘后调度。
+  - 前端 6 大模块抽屉与可视化：`StockDetailDrawer.tsx`（含实时股价/涨跌幅/市值/PE/PB 估值条、6 格当期核心指标与空值悬停说明）、`FinancialMiniChart.tsx`（ECharts 去噪柱状图、`近 4 季度` / `近 3 年度` 双 Tab、负归母净利柔和绿色向下柱、空态一键同步兜底）及 `TopToolbar.tsx` / `App.tsx` 一键同步与北京时间状态条。
+  - 门禁全绿：
+    - 后端：`pytest backend/tests/ -v` → **9/9 PASSED**（含降级链、全源断网保留历史快照、`NaN`/负 PE 清洗、单股隔离、`manual_override=True` 防覆盖保护与代理环境变量还原）；
+    - 实盘冒烟：11 家昇腾 A 股行情自动降级 `tencent_qt` 4.2s **11/11 成功**（泰嘉股份/川润股份负 PE 自动清洗为 `null`），近 4 季/3 年财报（含研发费用率）27.0s **11/11 成功**；
+    - 前端：`npm run test --prefix frontend` → **14/14 PASSED**（含 `financialFormat.test.ts` ECharts 去噪与 UTC→本地时间断言）；`npm run build --prefix frontend`（`tsc --noEmit && vite build`）→ **0 报错**；
+    - 浏览器实景 QA（`1440×900`，`http://127.0.0.1:5173/`）：`0` console error、`0` 4xx/5xx 失败、`13/13` 卡片 `0` 重叠、`华丰科技` 防遮挡留白 `144.6px`、实测 `近 4 季度` ↔ `近 3 年度` 切换、`川润股份` 负 PE 清洗 `—` 与绿色向下负净利柱、点击工具栏 `同步行情` 弹出自动降级成功 Toast 并刷新北京时间状态条。

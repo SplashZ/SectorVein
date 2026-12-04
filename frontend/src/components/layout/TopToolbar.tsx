@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Crown, Layers, Maximize2, Search, Sparkles, X } from 'lucide-react';
+import { Crown, Database, Layers, Maximize2, RefreshCw, Search, Sparkles, X } from 'lucide-react';
 import type { GraphNodeData, QuickFilter, ThemeSummary } from '../../types/graph';
 import { searchEntities } from '../../utils/searchMatch';
 
@@ -7,9 +7,13 @@ interface TopToolbarProps {
   theme: ThemeSummary;
   nodes: GraphNodeData[];
   filter: QuickFilter;
+  isSyncingMarket: boolean;
+  isSyncingFinancials: boolean;
   onFilterChange: (filter: QuickFilter) => void;
   onSelectNode: (entityId: number) => void;
   onResetView: () => void;
+  onSyncMarket: () => void;
+  onSyncFinancials: () => void;
 }
 
 const FILTER_OPTIONS: Array<{ value: QuickFilter; label: string; highlight?: boolean }> = [
@@ -23,9 +27,13 @@ export function TopToolbar({
   theme,
   nodes,
   filter,
+  isSyncingMarket,
+  isSyncingFinancials,
   onFilterChange,
   onSelectNode,
   onResetView,
+  onSyncMarket,
+  onSyncFinancials,
 }: TopToolbarProps) {
   const [query, setQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -61,8 +69,8 @@ export function TopToolbar({
       </div>
 
       {/* Center: Pinyin + Code/Name/Segment Search & Quick Filters */}
-      <div className="flex items-center gap-3">
-        <div className="relative w-72">
+      <div className="flex items-center gap-2.5">
+        <div className="relative w-60 xl:w-64">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
           <input
             ref={inputRef}
@@ -166,8 +174,34 @@ export function TopToolbar({
         </div>
       </div>
 
-      {/* Right: Legend & Reset View */}
+      {/* Right: Sync Controls, Legend & Reset View */}
       <div className="flex items-center gap-2">
+        <div className="flex items-center rounded-lg border border-slate-200 bg-white p-0.5">
+          <button
+            type="button"
+            data-testid="sync-market-btn"
+            disabled={isSyncingMarket}
+            onClick={onSyncMarket}
+            title="同步全链 A 股最新行情与估值（支持多源自动降级）"
+            className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium text-ink-secondary transition hover:bg-slate-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <RefreshCw className={`h-3 w-3 text-blue-600 ${isSyncingMarket ? 'animate-spin' : ''}`} />
+            {isSyncingMarket ? '行情同步中' : '同步行情'}
+          </button>
+          <span className="h-3.5 w-px bg-slate-200" />
+          <button
+            type="button"
+            data-testid="sync-financials-btn"
+            disabled={isSyncingFinancials}
+            onClick={onSyncFinancials}
+            title="同步全链 A 股近 4 季度及近 3 年度财报（保护人工锁定记录）"
+            className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium text-ink-secondary transition hover:bg-slate-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <Database className={`h-3 w-3 text-emerald-600 ${isSyncingFinancials ? 'animate-pulse' : ''}`} />
+            {isSyncingFinancials ? '财报同步中' : '同步财报'}
+          </button>
+        </div>
+
         <div className="relative">
           <button
             type="button"
