@@ -151,6 +151,21 @@ namespace SectorVein {
             }
         }
     }
+
+    public static class SignalGuard {
+        public static volatile bool CancelRequested = false;
+        private static bool _installed = false;
+
+        public static void Install() {
+            CancelRequested = false;
+            if (_installed) return;
+            _installed = true;
+            Console.CancelKeyPress += (sender, e) => {
+                e.Cancel = true;
+                CancelRequested = true;
+            };
+        }
+    }
 }
 "@
 }
@@ -292,15 +307,37 @@ $processJob = [SectorVein.ProcessJob]::new()
 $backendProc = $null
 $frontendProc = $null
 $previousApiTarget = $env:VITE_API_TARGET
+$previousTreatCtrlC = $false
+$useRawCtrlCKey = $false
 
-# Intercept Ctrl+C cleanly so batch/PowerShell exits gracefully without orphan prompts
-$cancelRequested = $false
-$cancelHandler = [ConsoleCancelEventHandler]{
-    param($sender, $eventArgs)
-    $eventArgs.Cancel = $true
-    $script:cancelRequested = $true
+# Install pure-C# CancelKeyPress handler (thread-safe, no PowerShell runspace crash)
+# Plus TreatControlCAsInput when attached to an interactive console so start.bat never prompts "Terminate batch job (Y/N)?"
+[SectorVein.SignalGuard]::Install()
+try {
+    if (-not [Console]::IsInputRedirected) {
+        $previousTreatCtrlC = [Console]::TreatControlCAsInput
+        [Console]::TreatControlCAsInput = $true
+        $useRawCtrlCKey = $true
+    }
+} catch {
+    $useRawCtrlCKey = $false
 }
-[Console]::add_CancelKeyPress($cancelHandler)
+
+function Test-CancelRequested {
+    if ([SectorVein.SignalGuard]::CancelRequested) { return $true }
+    if ($useRawCtrlCKey) {
+        try {
+            while ([Console]::KeyAvailable) {
+                $key = [Console]::ReadKey($true)
+                if (($key.Modifiers -band [ConsoleModifiers]::Control) -and $key.Key -eq [ConsoleKey]::C) {
+                    [SectorVein.SignalGuard]::CancelRequested = $true
+                    return $true
+                }
+            }
+        } catch {}
+    }
+    return $false
+}
 
 try {
     Write-Host "[1/2] Starting FastAPI backend on $BackendUrl ..." -ForegroundColor Green
@@ -315,7 +352,7 @@ try {
     # Wait for /api/health (fail-fast if backend process exits early)
     $healthReady = $false
     for ($i = 0; $i -lt 30; $i++) {
-        if ($cancelRequested) { break }
+        if (Test-CancelRequested) { break }
         if ($backendProc.HasExited) {
             throw "Backend process exited unexpectedly with code $($backendProc.ExitCode) while binding $BackendUrl."
         }
@@ -331,11 +368,11 @@ try {
             # retry
         }
     }
-    if (-not $cancelRequested -and -not $healthReady) {
+    if (-not (Test-CancelRequested) -and -not $healthReady) {
         throw "Backend failed to become healthy on $BackendUrl within 15 seconds."
     }
 
-    if (-not $cancelRequested) {
+    if (-not (Test-CancelRequested)) {
         Write-Host "[2/2] Starting Vite frontend on $FrontendUrl (proxy -> $BackendUrl) ..." -ForegroundColor Green
         $env:VITE_API_TARGET = $BackendUrl
         $frontendProc = Start-Process `
@@ -348,7 +385,7 @@ try {
 
         $uiReady = $false
         for ($i = 0; $i -lt 30; $i++) {
-            if ($cancelRequested) { break }
+            if (Test-CancelRequested) { break }
             if ($frontendProc.HasExited) {
                 throw "Frontend Vite process exited unexpectedly with code $($frontendProc.ExitCode) while binding $FrontendUrl."
             }
@@ -363,28 +400,31 @@ try {
                 # retry
             }
         }
-        if (-not $cancelRequested -and -not $uiReady) {
+        if (-not (Test-CancelRequested) -and -not $uiReady) {
             throw "Frontend Vite server failed to respond on $FrontendUrl within 15 seconds."
         }
     }
 
-    if (-not $cancelRequested) {
+    if (-not (Test-CancelRequested)) {
         Write-Host ""
         Write-Host "  SectorVein ready: $FrontendUrl/" -ForegroundColor Cyan
         Write-Host "  API Docs:        $BackendUrl/docs" -ForegroundColor DarkCyan
-        Write-Host "  按 Ctrl+C 或直接关闭本命令行窗口，前后端服务将自动彻底退出。" -ForegroundColor DarkGray
+        Write-Host "  说明：关闭浏览器标签或窗口不会停止服务；按 Ctrl+C 或直接关闭本命令行窗口将自动停止全部服务。" -ForegroundColor DarkGray
         Write-Host ""
 
         if (-not $SkipBrowser) {
-            Start-Process "$FrontendUrl/"
+            # Launch via explorer.exe so browser is 100% detached from this console & Job Object
+            Start-Process -FilePath "explorer.exe" -ArgumentList "$FrontendUrl/"
         }
 
-        while (-not $cancelRequested -and -not $backendProc.HasExited -and -not $frontendProc.HasExited) {
-            Start-Sleep -Milliseconds 250
+        while (-not (Test-CancelRequested) -and -not $backendProc.HasExited -and -not $frontendProc.HasExited) {
+            Start-Sleep -Milliseconds 200
         }
     }
 } finally {
-    try { [Console]::remove_CancelKeyPress($cancelHandler) } catch {}
+    if ($useRawCtrlCKey) {
+        try { [Console]::TreatControlCAsInput = $previousTreatCtrlC } catch {}
+    }
     if ($null -eq $previousApiTarget) {
         Remove-Item Env:VITE_API_TARGET -ErrorAction SilentlyContinue
     } else {
