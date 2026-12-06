@@ -96,12 +96,17 @@ npm install --prefix frontend
 
 ### 2. 一键启动（Windows 推荐）
 
+直接双击根目录 **`start.bat`**，或在终端运行：
+
 ```powershell
-# 常规启动（自动拉起 FastAPI :8000 与 Vite :5173 并打开浏览器）
-powershell -ExecutionPolicy Bypass -File scripts/dev.ps1
+# 一键启动（自动检测端口冲突并避让空闲端口，按 Ctrl+C 或直接关闭窗口均自动彻底退出前后端）
+.\start.bat
 
 # 删库重建冷启动（清空本地 SQLite 并从预置精校种子重新初始化）
-powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 -ResetDb
+.\start.bat -ResetDb
+
+# 指定固定端口且不允许自动漂移
+.\start.bat -BackendPort 8010 -FrontendPort 5180 -StrictPort
 ```
 
 ### 3. 手动启动（macOS / Linux / 跨平台）

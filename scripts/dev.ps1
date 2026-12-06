@@ -3,9 +3,13 @@
     Windows one-click launcher for SectorVein (FastAPI + Vite).
 
 .DESCRIPTION
-    Starts the local FastAPI backend and Vite frontend with pre-flight port-conflict detection,
-    automatic free-port fallback (or strict abort via -StrictPort), dynamic proxy wiring,
-    fail-fast health checks, optional clean-DB cold start (-ResetDb), and full process-tree cleanup.
+    Starts the local FastAPI backend and Vite frontend with:
+    - Pre-flight port-conflict detection & automatic free-port fallback (or -StrictPort abort)
+    - Dynamic Vite proxy & CORS wiring
+    - Fail-fast health checks
+    - Clean Ctrl+C shutdown AND Windows Kernel Job Object (KILL_ON_JOB_CLOSE) guarantee:
+      closing the terminal window via the [X] button or force-closing the shell automatically
+      terminates all backend (uvicorn/python) and frontend (cmd/npm/node/vite) child processes.
 
 .PARAMETER BackendPort
     Preferred port for FastAPI backend (default: 8000).
@@ -23,6 +27,7 @@
     Do not automatically open the SectorVein URL in the default browser after startup.
 
 .EXAMPLE
+    .\start.bat
     .\scripts\dev.ps1
     .\scripts\dev.ps1 -BackendPort 8010 -FrontendPort 5180 -StrictPort
     .\scripts\dev.ps1 -ResetDb -SkipBrowser
@@ -44,6 +49,111 @@ $FrontendDir = Join-Path $RepoRoot "frontend"
 $VenvPython = Join-Path $BackendDir ".venv\Scripts\python.exe"
 $VenvUvicorn = Join-Path $BackendDir ".venv\Scripts\uvicorn.exe"
 $DbPath = Join-Path $BackendDir "data\investment.db"
+
+# Win32 Job Object with JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE (0x2000):
+# Guarantees that even if the terminal window is closed via [X] (CTRL_CLOSE_EVENT) or killed abruptly,
+# the Windows kernel immediately terminates every assigned child & grandchild process (uvicorn + node/vite).
+if (-not ("SectorVein.ProcessJob" -as [type])) {
+    Add-Type -Language CSharp -TypeDefinition @"
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
+namespace SectorVein {
+    public sealed class ProcessJob : IDisposable {
+        private IntPtr _handle;
+        private bool _disposed;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct JOBOBJECT_BASIC_LIMIT_INFORMATION {
+            public long PerProcessUserTimeLimit;
+            public long PerJobUserTimeLimit;
+            public uint LimitFlags;
+            public UIntPtr MinimumWorkingSetSize;
+            public UIntPtr MaximumWorkingSetSize;
+            public uint ActiveProcessLimit;
+            public UIntPtr Affinity;
+            public uint PriorityClass;
+            public uint SchedulingClass;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct IO_COUNTERS {
+            public ulong ReadOperationCount;
+            public ulong WriteOperationCount;
+            public ulong OtherOperationCount;
+            public ulong ReadTransferCount;
+            public ulong WriteTransferCount;
+            public ulong OtherTransferCount;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION {
+            public JOBOBJECT_BASIC_LIMIT_INFORMATION BasicLimitInformation;
+            public IO_COUNTERS IoInfo;
+            public UIntPtr ProcessMemoryLimit;
+            public UIntPtr JobMemoryLimit;
+            public UIntPtr PeakProcessMemoryUsed;
+            public UIntPtr PeakJobMemoryUsed;
+        }
+
+        private const int JobObjectExtendedLimitInformation = 9;
+        private const uint JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000;
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr CreateJobObject(IntPtr lpJobAttributes, string lpName);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetInformationJobObject(
+            IntPtr hJob,
+            int infoType,
+            IntPtr lpJobObjectInfo,
+            uint cbJobObjectInfoLength);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool AssignProcessToJobObject(IntPtr hJob, IntPtr hProcess);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CloseHandle(IntPtr hObject);
+
+        public ProcessJob() {
+            _handle = CreateJobObject(IntPtr.Zero, null);
+            if (_handle == IntPtr.Zero) return;
+
+            var info = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            int length = Marshal.SizeOf(typeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION));
+            IntPtr ptr = Marshal.AllocHGlobal(length);
+            try {
+                Marshal.StructureToPtr(info, ptr, false);
+                SetInformationJobObject(_handle, JobObjectExtendedLimitInformation, ptr, (uint)length);
+            } finally {
+                Marshal.FreeHGlobal(ptr);
+            }
+        }
+
+        public bool AddProcess(Process proc) {
+            if (_disposed || _handle == IntPtr.Zero || proc == null) return false;
+            try {
+                if (proc.HasExited) return false;
+                return AssignProcessToJobObject(_handle, proc.Handle);
+            } catch {
+                return false;
+            }
+        }
+
+        public void Dispose() {
+            if (_disposed) return;
+            _disposed = true;
+            if (_handle != IntPtr.Zero) {
+                CloseHandle(_handle);
+                _handle = IntPtr.Zero;
+            }
+        }
+    }
+}
+"@
+}
 
 function Test-PortBindable {
     param([int]$Port)
@@ -178,9 +288,19 @@ $ResolvedFrontendPort = Resolve-AvailablePort -PreferredPort $FrontendPort -Serv
 $BackendUrl = "http://127.0.0.1:$ResolvedBackendPort"
 $FrontendUrl = "http://127.0.0.1:$ResolvedFrontendPort"
 
+$processJob = [SectorVein.ProcessJob]::new()
 $backendProc = $null
 $frontendProc = $null
 $previousApiTarget = $env:VITE_API_TARGET
+
+# Intercept Ctrl+C cleanly so batch/PowerShell exits gracefully without orphan prompts
+$cancelRequested = $false
+$cancelHandler = [ConsoleCancelEventHandler]{
+    param($sender, $eventArgs)
+    $eventArgs.Cancel = $true
+    $script:cancelRequested = $true
+}
+[Console]::add_CancelKeyPress($cancelHandler)
 
 try {
     Write-Host "[1/2] Starting FastAPI backend on $BackendUrl ..." -ForegroundColor Green
@@ -190,10 +310,12 @@ try {
         -WorkingDirectory $RepoRoot `
         -NoNewWindow `
         -PassThru
+    $null = $processJob.AddProcess($backendProc)
 
     # Wait for /api/health (fail-fast if backend process exits early)
     $healthReady = $false
     for ($i = 0; $i -lt 30; $i++) {
+        if ($cancelRequested) { break }
         if ($backendProc.HasExited) {
             throw "Backend process exited unexpectedly with code $($backendProc.ExitCode) while binding $BackendUrl."
         }
@@ -209,64 +331,75 @@ try {
             # retry
         }
     }
-    if (-not $healthReady) {
+    if (-not $cancelRequested -and -not $healthReady) {
         throw "Backend failed to become healthy on $BackendUrl within 15 seconds."
     }
 
-    Write-Host "[2/2] Starting Vite frontend on $FrontendUrl (proxy -> $BackendUrl) ..." -ForegroundColor Green
-    $env:VITE_API_TARGET = $BackendUrl
-    $frontendProc = Start-Process `
-        -FilePath "cmd.exe" `
-        -ArgumentList "/c", "npm run dev --prefix `"$FrontendDir`" -- --port $ResolvedFrontendPort --strictPort" `
-        -WorkingDirectory $RepoRoot `
-        -NoNewWindow `
-        -PassThru
+    if (-not $cancelRequested) {
+        Write-Host "[2/2] Starting Vite frontend on $FrontendUrl (proxy -> $BackendUrl) ..." -ForegroundColor Green
+        $env:VITE_API_TARGET = $BackendUrl
+        $frontendProc = Start-Process `
+            -FilePath "cmd.exe" `
+            -ArgumentList "/c", "npm run dev --prefix `"$FrontendDir`" -- --port $ResolvedFrontendPort --strictPort" `
+            -WorkingDirectory $RepoRoot `
+            -NoNewWindow `
+            -PassThru
+        $null = $processJob.AddProcess($frontendProc)
 
-    $uiReady = $false
-    for ($i = 0; $i -lt 30; $i++) {
-        if ($frontendProc.HasExited) {
-            throw "Frontend Vite process exited unexpectedly with code $($frontendProc.ExitCode) while binding $FrontendUrl."
-        }
-        Start-Sleep -Milliseconds 500
-        try {
-            $uiResp = Invoke-WebRequest -Uri "$FrontendUrl/" -UseBasicParsing -TimeoutSec 2
-            if ($uiResp.StatusCode -eq 200) {
-                $uiReady = $true
-                break
+        $uiReady = $false
+        for ($i = 0; $i -lt 30; $i++) {
+            if ($cancelRequested) { break }
+            if ($frontendProc.HasExited) {
+                throw "Frontend Vite process exited unexpectedly with code $($frontendProc.ExitCode) while binding $FrontendUrl."
             }
-        } catch {
-            # retry
+            Start-Sleep -Milliseconds 500
+            try {
+                $uiResp = Invoke-WebRequest -Uri "$FrontendUrl/" -UseBasicParsing -TimeoutSec 2
+                if ($uiResp.StatusCode -eq 200) {
+                    $uiReady = $true
+                    break
+                }
+            } catch {
+                # retry
+            }
+        }
+        if (-not $cancelRequested -and -not $uiReady) {
+            throw "Frontend Vite server failed to respond on $FrontendUrl within 15 seconds."
         }
     }
-    if (-not $uiReady) {
-        throw "Frontend Vite server failed to respond on $FrontendUrl within 15 seconds."
-    }
 
-    Write-Host ""
-    Write-Host "  SectorVein ready: $FrontendUrl/" -ForegroundColor Cyan
-    Write-Host "  API Docs:        $BackendUrl/docs" -ForegroundColor DarkCyan
-    Write-Host "  Press Ctrl+C to stop both services cleanly." -ForegroundColor DarkGray
-    Write-Host ""
+    if (-not $cancelRequested) {
+        Write-Host ""
+        Write-Host "  SectorVein ready: $FrontendUrl/" -ForegroundColor Cyan
+        Write-Host "  API Docs:        $BackendUrl/docs" -ForegroundColor DarkCyan
+        Write-Host "  按 Ctrl+C 或直接关闭本命令行窗口，前后端服务将自动彻底退出。" -ForegroundColor DarkGray
+        Write-Host ""
 
-    if (-not $SkipBrowser) {
-        Start-Process "$FrontendUrl/"
-    }
+        if (-not $SkipBrowser) {
+            Start-Process "$FrontendUrl/"
+        }
 
-    while (-not $backendProc.HasExited -and -not $frontendProc.HasExited) {
-        Start-Sleep -Seconds 1
+        while (-not $cancelRequested -and -not $backendProc.HasExited -and -not $frontendProc.HasExited) {
+            Start-Sleep -Milliseconds 250
+        }
     }
 } finally {
+    try { [Console]::remove_CancelKeyPress($cancelHandler) } catch {}
     if ($null -eq $previousApiTarget) {
         Remove-Item Env:VITE_API_TARGET -ErrorAction SilentlyContinue
     } else {
         $env:VITE_API_TARGET = $previousApiTarget
     }
     Write-Host ""
-    Write-Host "[Shutdown] Stopping SectorVein process trees..." -ForegroundColor Yellow
+    Write-Host "[Shutdown] Stopping SectorVein services cleanly..." -ForegroundColor Yellow
+    if ($processJob) {
+        $processJob.Dispose()
+    }
     if ($frontendProc) {
         Stop-ProcessTree -ProcessId $frontendProc.Id
     }
     if ($backendProc) {
         Stop-ProcessTree -ProcessId $backendProc.Id
     }
+    Write-Host "[Shutdown] All SectorVein services stopped." -ForegroundColor DarkGray
 }
