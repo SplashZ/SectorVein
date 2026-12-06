@@ -78,6 +78,7 @@ def create_app() -> FastAPI:
             "http://localhost:4173",
             "http://127.0.0.1:4173",
         ],
+        allow_origin_regex=r"^https?://(127\.0\.0\.1|localhost)(:\d+)?$",
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

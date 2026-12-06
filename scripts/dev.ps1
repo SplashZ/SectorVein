@@ -3,21 +3,35 @@
     Windows one-click launcher for SectorVein (FastAPI + Vite).
 
 .DESCRIPTION
-    Starts the local FastAPI backend (http://127.0.0.1:8000) and Vite frontend (http://127.0.0.1:5173)
-    with clean health checks, optional clean-DB cold start (-ResetDb), and graceful Ctrl+C teardown.
+    Starts the local FastAPI backend and Vite frontend with pre-flight port-conflict detection,
+    automatic free-port fallback (or strict abort via -StrictPort), dynamic proxy wiring,
+    fail-fast health checks, optional clean-DB cold start (-ResetDb), and full process-tree cleanup.
+
+.PARAMETER BackendPort
+    Preferred port for FastAPI backend (default: 8000).
+
+.PARAMETER FrontendPort
+    Preferred port for Vite frontend (default: 5173).
+
+.PARAMETER StrictPort
+    Fail immediately if preferred ports are already occupied instead of auto-selecting free ports.
 
 .PARAMETER ResetDb
-    Deletes backend\data\investment.db (and WAL/SHM files) before starting so the app performs a clean cold start from seed_ascend.json.
+    Deletes backend\data\investment.db (and WAL/SHM files) before starting so the app performs a clean cold start.
 
 .PARAMETER SkipBrowser
-    Do not automatically open http://127.0.0.1:5173/ in the default browser after startup.
+    Do not automatically open the SectorVein URL in the default browser after startup.
 
 .EXAMPLE
     .\scripts\dev.ps1
+    .\scripts\dev.ps1 -BackendPort 8010 -FrontendPort 5180 -StrictPort
     .\scripts\dev.ps1 -ResetDb -SkipBrowser
 #>
 [CmdletBinding()]
 param(
+    [int]$BackendPort = 8000,
+    [int]$FrontendPort = 5173,
+    [switch]$StrictPort,
     [switch]$ResetDb,
     [switch]$SkipBrowser
 )
@@ -30,6 +44,92 @@ $FrontendDir = Join-Path $RepoRoot "frontend"
 $VenvPython = Join-Path $BackendDir ".venv\Scripts\python.exe"
 $VenvUvicorn = Join-Path $BackendDir ".venv\Scripts\uvicorn.exe"
 $DbPath = Join-Path $BackendDir "data\investment.db"
+
+function Test-PortBindable {
+    param([int]$Port)
+    $listener = $null
+    try {
+        $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $Port)
+        $listener.Start()
+        return $true
+    } catch {
+        return $false
+    } finally {
+        if ($listener) {
+            try { $listener.Stop() } catch {}
+        }
+    }
+}
+
+function Get-PortOccupier {
+    param([int]$Port)
+    try {
+        $conn = Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($conn) {
+            $ownerPid = [int]$conn.OwningProcess
+            $procName = "unknown"
+            try {
+                $procObj = Get-Process -Id $ownerPid -ErrorAction SilentlyContinue
+                if ($procObj) { $procName = $procObj.ProcessName }
+            } catch {}
+            return [pscustomobject]@{
+                Pid = $ownerPid
+                ProcessName = $procName
+                LocalAddress = $conn.LocalAddress
+            }
+        }
+    } catch {
+        # Fallback below if Get-NetTCPConnection is restricted
+    }
+    if (-not (Test-PortBindable -Port $Port)) {
+        return [pscustomobject]@{
+            Pid = 0
+            ProcessName = "unknown"
+            LocalAddress = "127.0.0.1"
+        }
+    }
+    return $null
+}
+
+function Resolve-AvailablePort {
+    param(
+        [int]$PreferredPort,
+        [string]$ServiceName,
+        [int[]]$ExcludePorts = @(),
+        [switch]$Strict
+    )
+    $firstOccupier = $null
+    for ($offset = 0; $offset -le 50; $offset++) {
+        $candidate = $PreferredPort + $offset
+        if ($ExcludePorts -contains $candidate) { continue }
+        $occupier = Get-PortOccupier -Port $candidate
+        if (-not $occupier -and (Test-PortBindable -Port $candidate)) {
+            if ($offset -gt 0 -and $firstOccupier) {
+                Write-Host "  [Port] $ServiceName preferred port $PreferredPort is occupied by $($firstOccupier.ProcessName) (PID $($firstOccupier.Pid)); auto-selected free port $candidate." -ForegroundColor Yellow
+            }
+            return $candidate
+        }
+        if ($offset -eq 0) {
+            $firstOccupier = $occupier
+            if ($Strict) {
+                $who = if ($occupier -and $occupier.Pid -gt 0) { "$($occupier.ProcessName) (PID $($occupier.Pid))" } else { "another process" }
+                throw "$ServiceName port $PreferredPort is already in use by $who. Free the port, pass -${ServiceName}Port <port>, or omit -StrictPort for automatic port fallback."
+            }
+        }
+    }
+    throw "Could not find a free port for $ServiceName near $PreferredPort (checked $PreferredPort..$($PreferredPort + 50))."
+}
+
+function Stop-ProcessTree {
+    param([int]$ProcessId)
+    if ($ProcessId -le 0) { return }
+    try {
+        & taskkill /PID $ProcessId /T /F 2>$null | Out-Null
+    } catch {}
+    try {
+        Stop-Process -Id $ProcessId -Force -ErrorAction SilentlyContinue
+    } catch {}
+}
 
 Write-Host ""
 Write-Host "==========================================================" -ForegroundColor Cyan
@@ -54,8 +154,12 @@ if ($ResetDb) {
     Write-Host "[ColdStart] Removing existing SQLite database for clean cold start..." -ForegroundColor Yellow
     foreach ($file in @($DbPath, "$DbPath-wal", "$DbPath-shm")) {
         if (Test-Path $file) {
-            Remove-Item -Force $file
-            Write-Host "  Removed: $file" -ForegroundColor DarkGray
+            try {
+                Remove-Item -Force $file
+                Write-Host "  Removed: $file" -ForegroundColor DarkGray
+            } catch {
+                throw "Failed to remove $file because another process (e.g. a running SectorVein backend) is holding it open. Stop existing backend processes before using -ResetDb."
+            }
         }
     }
 }
@@ -67,24 +171,35 @@ if ($LASTEXITCODE -ne 0) {
     throw "seed_ascend.json failed validation. Aborting startup."
 }
 
+# Resolve conflict-free ports BEFORE launching either service
+$ResolvedBackendPort = Resolve-AvailablePort -PreferredPort $BackendPort -ServiceName "Backend" -Strict:$StrictPort
+$ResolvedFrontendPort = Resolve-AvailablePort -PreferredPort $FrontendPort -ServiceName "Frontend" -ExcludePorts @($ResolvedBackendPort) -Strict:$StrictPort
+
+$BackendUrl = "http://127.0.0.1:$ResolvedBackendPort"
+$FrontendUrl = "http://127.0.0.1:$ResolvedFrontendPort"
+
 $backendProc = $null
 $frontendProc = $null
+$previousApiTarget = $env:VITE_API_TARGET
 
 try {
-    Write-Host "[1/2] Starting FastAPI backend on http://127.0.0.1:8000 ..." -ForegroundColor Green
+    Write-Host "[1/2] Starting FastAPI backend on $BackendUrl ..." -ForegroundColor Green
     $backendProc = Start-Process `
         -FilePath $VenvUvicorn `
-        -ArgumentList "app.main:app", "--host", "127.0.0.1", "--port", "8000", "--app-dir", $BackendDir `
+        -ArgumentList "app.main:app", "--host", "127.0.0.1", "--port", "$ResolvedBackendPort", "--app-dir", $BackendDir `
         -WorkingDirectory $RepoRoot `
         -NoNewWindow `
         -PassThru
 
-    # Wait for /api/health
+    # Wait for /api/health (fail-fast if backend process exits early)
     $healthReady = $false
     for ($i = 0; $i -lt 30; $i++) {
+        if ($backendProc.HasExited) {
+            throw "Backend process exited unexpectedly with code $($backendProc.ExitCode) while binding $BackendUrl."
+        }
         Start-Sleep -Milliseconds 500
         try {
-            $resp = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/health" -TimeoutSec 2
+            $resp = Invoke-RestMethod -Uri "$BackendUrl/api/health" -TimeoutSec 2
             if ($resp.status -eq "ok") {
                 Write-Host "  Backend healthy: version=$($resp.version), themes=$($resp.themes_count), entities=$($resp.entities_count)" -ForegroundColor Green
                 $healthReady = $true
@@ -95,22 +210,26 @@ try {
         }
     }
     if (-not $healthReady) {
-        throw "Backend failed to become healthy within 15 seconds."
+        throw "Backend failed to become healthy on $BackendUrl within 15 seconds."
     }
 
-    Write-Host "[2/2] Starting Vite frontend on http://127.0.0.1:5173 ..." -ForegroundColor Green
+    Write-Host "[2/2] Starting Vite frontend on $FrontendUrl (proxy -> $BackendUrl) ..." -ForegroundColor Green
+    $env:VITE_API_TARGET = $BackendUrl
     $frontendProc = Start-Process `
         -FilePath "cmd.exe" `
-        -ArgumentList "/c", "npm run dev --prefix `"$FrontendDir`"" `
+        -ArgumentList "/c", "npm run dev --prefix `"$FrontendDir`" -- --port $ResolvedFrontendPort --strictPort" `
         -WorkingDirectory $RepoRoot `
         -NoNewWindow `
         -PassThru
 
     $uiReady = $false
     for ($i = 0; $i -lt 30; $i++) {
+        if ($frontendProc.HasExited) {
+            throw "Frontend Vite process exited unexpectedly with code $($frontendProc.ExitCode) while binding $FrontendUrl."
+        }
         Start-Sleep -Milliseconds 500
         try {
-            $uiResp = Invoke-WebRequest -Uri "http://127.0.0.1:5173/" -UseBasicParsing -TimeoutSec 2
+            $uiResp = Invoke-WebRequest -Uri "$FrontendUrl/" -UseBasicParsing -TimeoutSec 2
             if ($uiResp.StatusCode -eq 200) {
                 $uiReady = $true
                 break
@@ -120,29 +239,34 @@ try {
         }
     }
     if (-not $uiReady) {
-        throw "Frontend Vite server failed to respond within 15 seconds."
+        throw "Frontend Vite server failed to respond on $FrontendUrl within 15 seconds."
     }
 
     Write-Host ""
-    Write-Host "  SectorVein ready: http://127.0.0.1:5173/" -ForegroundColor Cyan
-    Write-Host "  API Docs:        http://127.0.0.1:8000/docs" -ForegroundColor DarkCyan
+    Write-Host "  SectorVein ready: $FrontendUrl/" -ForegroundColor Cyan
+    Write-Host "  API Docs:        $BackendUrl/docs" -ForegroundColor DarkCyan
     Write-Host "  Press Ctrl+C to stop both services cleanly." -ForegroundColor DarkGray
     Write-Host ""
 
     if (-not $SkipBrowser) {
-        Start-Process "http://127.0.0.1:5173/"
+        Start-Process "$FrontendUrl/"
     }
 
     while (-not $backendProc.HasExited -and -not $frontendProc.HasExited) {
         Start-Sleep -Seconds 1
     }
 } finally {
-    Write-Host ""
-    Write-Host "[Shutdown] Stopping SectorVein services..." -ForegroundColor Yellow
-    if ($frontendProc -and -not $frontendProc.HasExited) {
-        Stop-Process -Id $frontendProc.Id -Force -ErrorAction SilentlyContinue
+    if ($null -eq $previousApiTarget) {
+        Remove-Item Env:VITE_API_TARGET -ErrorAction SilentlyContinue
+    } else {
+        $env:VITE_API_TARGET = $previousApiTarget
     }
-    if ($backendProc -and -not $backendProc.HasExited) {
-        Stop-Process -Id $backendProc.Id -Force -ErrorAction SilentlyContinue
+    Write-Host ""
+    Write-Host "[Shutdown] Stopping SectorVein process trees..." -ForegroundColor Yellow
+    if ($frontendProc) {
+        Stop-ProcessTree -ProcessId $frontendProc.Id
+    }
+    if ($backendProc) {
+        Stop-ProcessTree -ProcessId $backendProc.Id
     }
 }
