@@ -3,7 +3,15 @@ setlocal
 chcp 65001 >nul
 title SectorVein Dev Launcher
 
-powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\dev.ps1" %*
+set "VENV_PY=%~dp0backend\.venv\Scripts\python.exe"
+if not exist "%VENV_PY%" (
+    echo [SectorVein] Backend virtualenv not found: %VENV_PY%
+    echo Please create it and run: pip install -r backend\requirements.txt
+    pause
+    exit /b 1
+)
+
+"%VENV_PY%" "%~dp0scripts\dev.py" %*
 set "EXIT_CODE=%ERRORLEVEL%"
 
 if not "%EXIT_CODE%"=="0" (
