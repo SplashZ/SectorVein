@@ -202,8 +202,9 @@ export function CoreAnchorNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
             </div>
             <div
               data-adaptive-text="true"
+              title={subtitleText}
               style={{ fontSize: `${subtitlePx}px` }}
-              className="mt-1 whitespace-nowrap leading-snug text-slate-300"
+              className="mt-1 truncate leading-snug text-slate-300"
             >
               {subtitleText}
             </div>

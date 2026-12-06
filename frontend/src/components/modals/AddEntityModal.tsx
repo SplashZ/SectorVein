@@ -109,6 +109,17 @@ export function AddEntityModal({
     }
   };
 
+  // Close modal on Escape
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   // Automatically look up when user finishes typing 6 digits
   useEffect(() => {
     if (entityType !== 'A_SHARE') return;

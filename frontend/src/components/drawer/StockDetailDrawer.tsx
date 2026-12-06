@@ -159,6 +159,32 @@ export function StockDetailDrawer({
     setRelLabel('');
   }, [entityId]);
 
+  // Support Esc key to close active sub-panel first or close the detail drawer cleanly
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (isEditing) {
+        setIsEditing(false);
+        return;
+      }
+      if (showFinOverride) {
+        setShowFinOverride(false);
+        return;
+      }
+      if (showAddRelation) {
+        setShowAddRelation(false);
+        return;
+      }
+      if (confirmDelete) {
+        setConfirmDelete(false);
+        return;
+      }
+      onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isEditing, showFinOverride, showAddRelation, confirmDelete, onClose]);
+
   const { data, isLoading, error } = useQuery({
     queryKey: ['entity-detail', themeSlug, entityId],
     queryFn: () => fetchEntityDetail(themeSlug, entityId),
@@ -332,10 +358,15 @@ export function StockDetailDrawer({
 
                 <button
                   type="button"
+                  data-testid="drawer-close-btn"
                   onClick={onClose}
+                  title="关闭详情抽屉 (Esc)"
                   aria-label="关闭详情抽屉"
-                  className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                  className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
                 >
+                  <kbd className="hidden rounded border border-slate-200 bg-slate-50 px-1 py-0.5 font-sans text-[10px] font-medium leading-none text-slate-400 sm:inline">
+                    ESC
+                  </kbd>
                   <X className="h-4 w-4" />
                 </button>
               </div>

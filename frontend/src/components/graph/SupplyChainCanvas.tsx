@@ -13,6 +13,7 @@ import {
 } from '@xyflow/react';
 import { Compass, Map as MapIcon } from 'lucide-react';
 import type { GraphEdgeData, GraphNodeData, ThemeLayer } from '../../types/graph';
+import { computeSmartEdgeRoute } from '../../utils/edgeRouting';
 import { CARD_WIDTH, computeWidescreenBandLayout } from '../../utils/graphLayout';
 import type { HighlightResult } from '../../utils/graphTraversal';
 import { ZOOM_LOD_PRESETS, getZoomLod, type ZoomLod } from '../../utils/zoomLod';
@@ -299,7 +300,7 @@ export function SupplyChainCanvas({
           draggable: false,
           selectable: true,
           connectable: false,
-          zIndex: isSelected ? 30 : isHighlighted ? 20 : 10,
+          zIndex: isSelected ? 35 : isHighlighted ? 30 : 10,
         };
       });
 
@@ -331,36 +332,46 @@ export function SupplyChainCanvas({
       });
     }
 
+    // Group edges sharing the same source layer -> target layer highway so lanes fan out neatly
+    const laneGroups = new Map<string, number[]>();
+    for (const edge of visibleEdges) {
+      const sPos = layout.positions.get(edge.source_entity_id);
+      const tPos = layout.positions.get(edge.target_entity_id);
+      const laneKey = `${sPos?.layerCode ?? 'u'}->${tPos?.layerCode ?? 'm'}::${Math.round((sPos?.x ?? 0) / 280)}`;
+      const bucket = laneGroups.get(laneKey) ?? [];
+      bucket.push(edge.id);
+      laneGroups.set(laneKey, bucket);
+    }
+    const laneMetaByEdge = new Map<number, { idx: number; total: number }>();
+    for (const ids of laneGroups.values()) {
+      ids.forEach((eid, idx) => {
+        laneMetaByEdge.set(eid, { idx, total: ids.length });
+      });
+    }
+
     return visibleEdges.map((edge) => {
       const srcPos = layout.positions.get(edge.source_entity_id);
       const tgtPos = layout.positions.get(edge.target_entity_id);
 
-      let sourceHandle = 'bottom-out';
-      let targetHandle = 'top-in';
-
-      if (srcPos && tgtPos) {
-        if (srcPos.layerCode === tgtPos.layerCode) {
-          const sameColumn = Math.abs(srcPos.x - tgtPos.x) < 40;
-          if (sameColumn) {
-            sourceHandle = srcPos.y > tgtPos.y ? 'top-out' : 'bottom-out';
-            targetHandle = srcPos.y > tgtPos.y ? 'bottom-in' : 'top-in';
-          } else if (srcPos.x < tgtPos.x) {
-            sourceHandle = 'right-out';
-            targetHandle = 'left-in';
-          } else {
-            sourceHandle = 'left-out';
-            targetHandle = 'right-in';
-          }
-        } else {
-          if (srcPos.y <= tgtPos.y) {
-            sourceHandle = 'bottom-out';
-            targetHandle = 'top-in';
-          } else {
-            sourceHandle = 'top-out';
-            targetHandle = 'bottom-in';
-          }
-        }
-      }
+      const laneMeta = laneMetaByEdge.get(edge.id) ?? { idx: 0, total: 1 };
+      const smartRoute =
+        srcPos && tgtPos
+          ? computeSmartEdgeRoute({
+              srcPos,
+              tgtPos,
+              positions: layout.positions,
+              segments: layout.segments,
+              bands: layout.bands,
+              laneIndex: laneMeta.idx,
+              laneCount: laneMeta.total,
+            })
+          : {
+              sourceHandle: 'bottom-out' as const,
+              targetHandle: 'top-in' as const,
+              waypoints: [],
+              labelPoint: null,
+              mode: 'direct-bezier' as const,
+            };
 
       const isHighlighted = highlight.highlightedEdgeIds.has(edge.id);
       const isDimmed = hasSelection && !isHighlighted;
@@ -379,20 +390,24 @@ export function SupplyChainCanvas({
             : edge.relation_type === 'ECOSYSTEM'
               ? '#0D9488'
               : '#2563EB'
-        : '#CBD5E1';
+        : edge.strength === 'CORE'
+          ? '#64748B'
+          : '#94A3B8';
 
       return {
         id: `edge-${edge.id}`,
         source: `entity-${edge.source_entity_id}`,
         target: `entity-${edge.target_entity_id}`,
-        sourceHandle,
-        targetHandle,
+        sourceHandle: smartRoute.sourceHandle,
+        targetHandle: smartRoute.targetHandle,
         type: 'supplyChain',
-        zIndex: isHighlighted ? 18 : 2,
+        // Highlighted penetration paths rise cleanly above all cards (zIndex 40);
+        // idle edges travel along open gutters/highways at zIndex 14 so borders never clip them.
+        zIndex: isHighlighted ? 40 : isDimmed ? 4 : 14,
         markerEnd: {
           type: MarkerType.ArrowClosed,
-          width: 14,
-          height: 14,
+          width: isHighlighted ? 15 : 13,
+          height: isHighlighted ? 15 : 13,
           color: markerColor,
         },
         data: {
@@ -402,6 +417,8 @@ export function SupplyChainCanvas({
           isHighlighted,
           isDimmed,
           curveOffset,
+          waypoints: smartRoute.waypoints,
+          labelPoint: smartRoute.labelPoint,
         },
       };
     });

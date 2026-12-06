@@ -8,6 +8,7 @@ import {
   type EdgeProps,
 } from '@xyflow/react';
 import type { RelationType } from '../../types/graph';
+import { buildSmoothCorridorPath, type RoutePoint } from '../../utils/edgeRouting';
 import { clamp, getAdaptiveTextScale, getZoomLod } from '../../utils/zoomLod';
 
 export interface SupplyChainEdgeData extends Record<string, unknown> {
@@ -17,6 +18,8 @@ export interface SupplyChainEdgeData extends Record<string, unknown> {
   isHighlighted: boolean;
   isDimmed: boolean;
   curveOffset?: number;
+  waypoints?: RoutePoint[];
+  labelPoint?: RoutePoint | null;
 }
 
 const EDGE_PALETTE: Record<RelationType, { color: string; dasharray?: string }> = {
@@ -47,6 +50,8 @@ export function SupplyChainEdge({
   const isHighlighted = Boolean(data?.isHighlighted);
   const isDimmed = Boolean(data?.isDimmed);
   const curveOffset = data?.curveOffset ?? 0;
+  const waypoints = data?.waypoints ?? [];
+  const customLabelPoint = data?.labelPoint ?? null;
 
   const isVerticalEdge =
     sourcePosition === Position.Top ||
@@ -59,70 +64,113 @@ export function SupplyChainEdge({
   const adjSourceY = isVerticalEdge ? sourceY : sourceY + curveOffset;
   const adjTargetY = isVerticalEdge ? targetY : targetY + curveOffset;
 
-  const [edgePath, labelX, labelY] = getBezierPath({
-    sourceX: adjSourceX,
-    sourceY: adjSourceY,
-    targetX: adjTargetX,
-    targetY: adjTargetY,
-    sourcePosition,
-    targetPosition,
-    curvature: 0.3,
-  });
+  let edgePath: string;
+  let labelX: number;
+  let labelY: number;
+
+  if (waypoints.length > 0) {
+    edgePath = buildSmoothCorridorPath(
+      { x: adjSourceX, y: adjSourceY },
+      waypoints,
+      { x: adjTargetX, y: adjTargetY },
+      16,
+    );
+    if (customLabelPoint) {
+      labelX = customLabelPoint.x;
+      labelY = customLabelPoint.y;
+    } else {
+      const mid = waypoints[Math.floor(waypoints.length / 2)];
+      labelX = mid.x;
+      labelY = mid.y;
+    }
+  } else {
+    const [bezierPath, bx, by] = getBezierPath({
+      sourceX: adjSourceX,
+      sourceY: adjSourceY,
+      targetX: adjTargetX,
+      targetY: adjTargetY,
+      sourcePosition,
+      targetPosition,
+      curvature: 0.3,
+    });
+    edgePath = bezierPath;
+    labelX = customLabelPoint ? customLabelPoint.x : bx;
+    labelY = customLabelPoint ? customLabelPoint.y : by;
+  }
 
   const styleMeta = EDGE_PALETTE[relationType] ?? EDGE_PALETTE.DIRECT_SUPPLY;
 
   // Semantic zoom edge visibility when idle (no node selected):
-  // - macro: emphasize CORE trunk arrows, fade secondary noise
-  // - standard: quiet low-interference hairline, no labels
-  // - detail: crisp subtle edges + gentle category labels revealed in-place
-  let strokeColor = '#CBD5E1';
-  let strokeWidth = 1.25;
-  let opacity = 0.4;
+  // - crisp contrast along clean obstacle-free corridors & gutters
+  // - highlighted paths pop with white halo casing + animated directional stroke
+  let strokeColor = strength === 'CORE' ? '#64748B' : '#94A3B8';
+  let strokeWidth = strength === 'CORE' ? 1.85 : 1.35;
+  let opacity = strength === 'CORE' ? 0.65 : 0.45;
 
   if (isHighlighted) {
     strokeColor = styleMeta.color;
-    strokeWidth = 2.25;
+    strokeWidth = 2.75;
     opacity = 1;
   } else if (isDimmed) {
     strokeColor = '#CBD5E1';
-    strokeWidth = 1.2;
-    opacity = 0.1;
+    strokeWidth = 1.15;
+    opacity = 0.08;
   } else if (lod === 'macro') {
     if (strength === 'CORE') {
-      strokeColor = '#94A3B8';
-      strokeWidth = 1.9;
-      opacity = 0.65;
+      strokeColor = '#64748B';
+      strokeWidth = 2.1;
+      opacity = 0.72;
     } else {
       strokeColor = '#CBD5E1';
-      strokeWidth = 1;
-      opacity = 0.1;
+      strokeWidth = 1.1;
+      opacity = 0.16;
     }
   } else if (lod === 'detail') {
-    strokeColor = '#94A3B8';
-    strokeWidth = 1.45;
-    opacity = 0.6;
+    strokeColor = strength === 'CORE' ? '#475569' : '#94A3B8';
+    strokeWidth = strength === 'CORE' ? 2 : 1.5;
+    opacity = strength === 'CORE' ? 0.75 : 0.58;
   }
 
   const dashArray = isHighlighted
     ? styleMeta.dasharray ?? (relationType === 'DIRECT_SUPPLY' ? '10 3' : undefined)
     : relationType === 'EQUITY'
-      ? '4 4'
-      : undefined;
+      ? '5 4'
+      : relationType === 'INDIRECT_SUPPLY'
+        ? '6 4'
+        : undefined;
 
   const showLabel = Boolean(data?.edgeLabel) && (isHighlighted || (!isDimmed && lod === 'detail'));
 
-  const labelShiftX = isVerticalEdge && curveOffset ? curveOffset * 1.15 : 0;
-  const labelShiftY =
-    !isVerticalEdge && curveOffset
-      ? curveOffset * 0.65
-      : isVerticalEdge && curveOffset
-        ? curveOffset > 0
+  const labelShiftX = waypoints.length === 0 && isVerticalEdge && curveOffset ? curveOffset * 1.15 : 0;
+  const labelShiftY = curveOffset
+    ? waypoints.length > 0
+      ? curveOffset > 0
+        ? 16
+        : -16
+      : !isVerticalEdge
+        ? curveOffset * 0.65
+        : curveOffset > 0
           ? 12
           : -12
-        : 0;
+    : 0;
 
   return (
     <>
+      {/* Crisp white halo casing behind highlighted or core paths so intersections stay razor-clear */}
+      {(isHighlighted || (!isDimmed && strength === 'CORE')) && (
+        <path
+          d={edgePath}
+          fill="none"
+          stroke="#FFFFFF"
+          strokeWidth={isHighlighted ? strokeWidth + 4.2 : strokeWidth + 2.4}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          style={{
+            opacity: isHighlighted ? 0.94 : 0.72,
+            pointerEvents: 'none',
+          }}
+        />
+      )}
       <BaseEdge
         id={id}
         path={edgePath}
@@ -150,10 +198,10 @@ export function SupplyChainEdge({
               pointerEvents: 'none',
             }}
             className={[
-              'nodrag nopan z-20 whitespace-nowrap rounded-full border px-2 py-0.5 backdrop-blur-sm transition-opacity',
+              'nodrag nopan whitespace-nowrap rounded-full border px-2.5 py-0.5 backdrop-blur-sm transition-opacity',
               isHighlighted
-                ? 'border-slate-200/95 bg-white/95 font-medium text-ink-primary shadow-sm'
-                : 'border-slate-200/80 bg-white/88 font-medium text-slate-600 shadow-xs',
+                ? 'z-50 border-blue-200/95 bg-white/98 font-semibold text-ink-primary shadow-md'
+                : 'z-30 border-slate-200/85 bg-white/92 font-medium text-slate-600 shadow-xs',
             ].join(' ')}
           >
             {data?.edgeLabel}

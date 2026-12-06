@@ -63,16 +63,16 @@ const STATUS_RANK: Record<StatusTier, number> = {
   ELASTIC: 2,
 };
 
-const BAND_HEADER_H = 54;
-const BAND_PAD_X = 24;
-const BAND_PAD_BOTTOM = 22;
-const BAND_GAP_Y = 88;
+const BAND_HEADER_H = 62;
+const BAND_PAD_X = 28;
+const BAND_PAD_BOTTOM = 24;
+const BAND_GAP_Y = 108;
 
 const SEG_HEADER_H = 38;
 const SEG_PAD_X = 12;
 const SEG_PAD_BOTTOM = 12;
 const SEG_FOOTER_TOGGLE_H = 34;
-const SEG_GAP_X = 22;
+const SEG_GAP_X = 34;
 const MID_RIGHT_GAP_X = 124;
 const CARD_GAP_Y = 14;
 const MID_ANCHOR_GAP_X = 136;
