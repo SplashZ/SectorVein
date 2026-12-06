@@ -31,6 +31,7 @@ from ..schemas import (
     ThemeLayerOut,
     ThemeSummaryOut,
 )
+from ..services.catalog_service import build_theme_summary
 
 router = APIRouter(prefix="/api", tags=["themes"])
 
@@ -92,24 +93,7 @@ def _latest_market_map(db: Session, entity_ids: list[int]) -> dict[int, MarketSn
 
 
 def _theme_summary(db: Session, theme: Theme) -> ThemeSummaryOut:
-    members = db.execute(
-        select(Entity.entity_type, func.count(ThemeEntity.id))
-        .join(ThemeEntity, ThemeEntity.entity_id == Entity.id)
-        .where(ThemeEntity.theme_id == theme.id)
-        .group_by(Entity.entity_type)
-    ).all()
-    total = sum(count for _, count in members)
-    a_share = sum(count for etype, count in members if etype == "A_SHARE")
-    return ThemeSummaryOut(
-        id=theme.id,
-        slug=theme.slug,
-        name=theme.name,
-        description=theme.description,
-        core_entity_id=theme.core_entity_id,
-        catalyst_summary=theme.catalyst_summary,
-        entity_count=total,
-        a_share_count=a_share,
-    )
+    return build_theme_summary(db, theme)
 
 
 @router.get("/themes", response_model=list[ThemeSummaryOut])

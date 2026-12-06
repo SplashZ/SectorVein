@@ -20,11 +20,28 @@ from .models import (
 )
 
 DEFAULT_SEED_PATH = Path(__file__).resolve().parent.parent / "data" / "seed_ascend.json"
+DEFAULT_EXTERNAL_CODES = {
+    "huawei-ascend": "0018",
+}
 
 
 def load_seed_file(db: Session, seed_path: Path = DEFAULT_SEED_PATH, skip_if_exists: bool = True) -> Theme:
     payload: dict[str, Any] = json.loads(seed_path.read_text(encoding="utf-8"))
     return load_seed_data(db, payload, skip_if_exists=skip_if_exists)
+
+
+def load_all_seed_files(
+    db: Session,
+    data_dir: Path | None = None,
+    skip_if_exists: bool = True,
+) -> list[Theme]:
+    target_dir = data_dir or DEFAULT_SEED_PATH.parent
+    if not target_dir.exists():
+        return []
+    loaded: list[Theme] = []
+    for seed_file in sorted(target_dir.glob("seed_*.json")):
+        loaded.append(load_seed_file(db, seed_file, skip_if_exists=skip_if_exists))
+    return loaded
 
 
 def load_seed_data(db: Session, payload: dict[str, Any], skip_if_exists: bool = True) -> Theme:
@@ -43,6 +60,8 @@ def load_seed_data(db: Session, payload: dict[str, Any], skip_if_exists: bool = 
         name=theme_data["name"],
         description=theme_data.get("description", ""),
         catalyst_summary=theme_data.get("catalyst_summary", ""),
+        source_type=theme_data.get("source_type", "CURATED"),
+        external_code=theme_data.get("external_code") or DEFAULT_EXTERNAL_CODES.get(slug),
     )
     db.add(theme)
     db.flush()

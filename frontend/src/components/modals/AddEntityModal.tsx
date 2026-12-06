@@ -15,6 +15,8 @@ import { formatPercent, formatPrice, formatYuanYi, getAshareDeltaClass } from '.
 
 interface AddEntityModalProps {
   themeSlug: string;
+  themeName: string;
+  layers: Array<{ code: string; name: string }>;
   coreEntityId: number | null;
   nodes: GraphNodeData[];
   onClose: () => void;
@@ -27,17 +29,23 @@ const LABEL_CLASS = 'mb-1 block text-[12px] font-medium text-ink-secondary';
 
 export function AddEntityModal({
   themeSlug,
+  themeName,
+  layers,
   coreEntityId,
   nodes,
   onClose,
   onCreated,
 }: AddEntityModalProps) {
+  const defaultSegment = useMemo(() => {
+    const first = nodes.find((n) => n.entity_type !== 'CORE_ANCHOR')?.sub_segment;
+    return first || '核心环节';
+  }, [nodes]);
   const [entityType, setEntityType] = useState<'A_SHARE' | 'UNLISTED'>('A_SHARE');
   const [stockCode, setStockCode] = useState('');
   const [name, setName] = useState('');
   const [industry, setIndustry] = useState('');
   const [layerCode, setLayerCode] = useState<'upstream' | 'midstream' | 'downstream'>('upstream');
-  const [subSegment, setSubSegment] = useState('高频高速PCB');
+  const [subSegment, setSubSegment] = useState(defaultSegment);
   const [relationTier, setRelationTier] = useState<'DIRECT' | 'INDIRECT' | 'EQUITY'>('DIRECT');
   const [statusTier, setStatusTier] = useState<StatusTier>('KEY_PLAYER');
   const [credibility, setCredibility] = useState<Credibility>('HIGH');
@@ -52,7 +60,7 @@ export function AddEntityModal({
 
   // First product & evidence (optional for quick add, encouraged)
   const [productName, setProductName] = useState('');
-  const [targetCustomer, setTargetCustomer] = useState('华为昇腾');
+  const [targetCustomer, setTargetCustomer] = useState(themeName);
   const [marketShare, setMarketShare] = useState('');
 
   const [evidenceSource, setEvidenceSource] = useState('ANNOUNCEMENT');
@@ -146,9 +154,9 @@ export function AddEntityModal({
       ? [
           {
             product_name: productName.trim(),
-            target_customer: targetCustomer.trim() || '华为昇腾',
+            target_customer: targetCustomer.trim() || themeName,
             market_share: marketShare.trim() || '核心供应商（待草根调研补充精确份额）',
-            description: `${name.trim()}面向昇腾产业链供应的${productName.trim()}。`,
+            description: `${name.trim()}面向${themeName}供应的${productName.trim()}。`,
           },
         ]
       : [];
@@ -331,9 +339,19 @@ export function AddEntityModal({
                 onChange={(e) => setLayerCode(e.target.value as 'upstream' | 'midstream' | 'downstream')}
                 className={INPUT_CLASS}
               >
-                <option value="upstream">上游：核心芯片与零部件</option>
-                <option value="midstream">中游：整机与中继</option>
-                <option value="downstream">下游：算力基建与软件</option>
+                {layers.length > 0 ? (
+                  layers.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.name}
+                    </option>
+                  ))
+                ) : (
+                  <>
+                    <option value="upstream">上游：核心材料与关键部件</option>
+                    <option value="midstream">中游：核心环节与产品</option>
+                    <option value="downstream">下游：应用场景与服务</option>
+                  </>
+                )}
               </select>
             </div>
 
@@ -480,12 +498,12 @@ export function AddEntityModal({
                 type="text"
                 value={targetCustomer}
                 onChange={(e) => setTargetCustomer(e.target.value)}
-                placeholder="如 华为昇腾 / 华鲲振宇"
+                placeholder={`如 ${themeName}核心客户`}
                 className={INPUT_CLASS}
               />
             </div>
             <div>
-              <label className={LABEL_CLASS}>昇腾业务敞口说明</label>
+              <label className={LABEL_CLASS}>本链业务敞口说明</label>
               <input
                 type="text"
                 value={revenueExposure}

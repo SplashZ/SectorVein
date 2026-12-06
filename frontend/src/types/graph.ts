@@ -12,8 +12,14 @@ export interface ThemeSummary {
   description: string;
   core_entity_id: number | null;
   catalyst_summary: string;
+  source_type: 'CURATED' | 'AUTO' | string;
+  external_code: string | null;
   entity_count: number;
   a_share_count: number;
+  segment_count: number;
+  core_leaders: string[];
+  last_market_sync_at: string | null;
+  updated_at: string | null;
 }
 
 export interface ThemeLayer {
@@ -247,4 +253,72 @@ export interface FinancialOverridePayload {
   rd_ratio?: number | null;
   roe?: number | null;
   manual_override: boolean;
+}
+
+export interface CatalogSector {
+  id: number;
+  name: string;
+  category: 'INDUSTRY' | 'CONCEPT' | 'HOT' | 'FORWARD' | 'DISCOVERED' | string;
+  is_hot: boolean;
+  hot_rank: number | null;
+  has_direct_code: boolean;
+  stock_count: number | null;
+  status: 'AVAILABLE' | 'UNSUPPORTED' | string;
+  existing_theme_slug: string | null;
+}
+
+export interface CatalogListResponse {
+  items: CatalogSector[];
+  hot_items: CatalogSector[];
+  total_count: number;
+  last_refreshed_at: string | null;
+  is_refreshing: boolean;
+}
+
+export interface CatalogRefreshResponse {
+  status: string;
+  total_count: number;
+  hot_count: number;
+  message: string;
+  last_refreshed_at: string | null;
+}
+
+export interface PreflightCandidate {
+  code: string;
+  name: string;
+  stock_count: number | null;
+  existing_theme_slug: string | null;
+  is_large: boolean;
+  recommended_limit: number | null;
+}
+
+export interface PreflightResponse {
+  decision: 'EXISTING' | 'CANDIDATES' | 'REJECTED' | 'RATE_LIMITED' | 'NEED_REMOTE';
+  normalized_query: string;
+  reason: string;
+  existing_theme: ThemeSummary | null;
+  candidates: PreflightCandidate[];
+  from_cache: boolean;
+}
+
+export interface ThemeGeneratePayload {
+  code: string;
+  name: string;
+  max_stocks?: number | null;
+  sync_market?: boolean;
+}
+
+export interface ThemeGenerateResponse {
+  theme: ThemeSummary;
+  imported_count: number;
+  filtered_fake_count: number;
+  skipped_non_a_share_count: number;
+  market_sync_status: string;
+  market_sync_message: string;
+}
+
+export interface ThemeDeleteResponse {
+  deleted_slug: string;
+  removed_orphan_anchors: number;
+  message: string;
 }

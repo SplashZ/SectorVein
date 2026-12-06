@@ -13,14 +13,16 @@ from sqlalchemy.orm import Session
 from .config import enable_scheduler
 from .database import SessionLocal, get_db, init_db
 from .models import Entity, Theme
+from .routers import catalog as catalog_router
 from .routers import mutations as mutations_router
 from .routers import sync as sync_router
 from .routers import themes as themes_router
 from .schemas import HealthOut
-from .seed_loader import DEFAULT_SEED_PATH, load_seed_file
+from .seed_loader import load_all_seed_files
+from .services.catalog_service import ensure_catalog_fresh_async
 from .services.sync_service import sync_market_snapshots
 
-APP_VERSION = "1.0.0-mvp"
+APP_VERSION = "1.1.0-m5"
 logger = logging.getLogger(__name__)
 
 
@@ -33,9 +35,9 @@ def _scheduled_market_sync() -> None:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    if DEFAULT_SEED_PATH.exists():
-        with SessionLocal() as db:
-            load_seed_file(db, DEFAULT_SEED_PATH, skip_if_exists=True)
+    with SessionLocal() as db:
+        load_all_seed_files(db, skip_if_exists=True)
+    ensure_catalog_fresh_async()
 
     scheduler = None
     if enable_scheduler():
@@ -92,6 +94,7 @@ def create_app() -> FastAPI:
             entities_count=entities_count,
         )
 
+    app.include_router(catalog_router.router)
     app.include_router(themes_router.router)
     app.include_router(sync_router.router)
     app.include_router(mutations_router.router)

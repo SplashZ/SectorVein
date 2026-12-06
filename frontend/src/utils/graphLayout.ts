@@ -202,29 +202,39 @@ export function computeWidescreenBandLayout(
 
   for (const layer of sortedLayers) {
     const laneNodes = nodesByLayer.get(layer.code) ?? [];
+    if (laneNodes.length === 0) {
+      continue;
+    }
     const anchorNodes = laneNodes.filter((n) => n.entity_type === 'CORE_ANCHOR');
     const otherNodes = laneNodes.filter((n) => n.entity_type !== 'CORE_ANCHOR');
     const coreCount = otherNodes.filter(
       (n) => n.entity_type === 'A_SHARE' && n.status_tier === 'CORE_LEADER',
     ).length;
 
-    // Middle band with Core Anchor: symmetric wings around Huawei Ascend centerpiece
+    // Middle band with Core Anchor: symmetric wings around centerpiece
     if (anchorNodes.length > 0) {
       const anchor = anchorNodes[0];
       visibleEntityIds.add(anchor.entity_id);
       const groups = groupBySegment(otherNodes);
 
       // Left wing: Direct OEM/hardware partners; Right wing: Unlisted relays & Equity/indirect groups
-      const leftGroups = groups.filter(
+      let leftGroups = groups.filter(
         (g) => !g.items.some((n) => n.entity_type === 'UNLISTED' || n.relation_tier === 'EQUITY'),
       );
-      const rightGroups = groups
+      let rightGroups = groups
         .filter((g) => g.items.some((n) => n.entity_type === 'UNLISTED' || n.relation_tier === 'EQUITY'))
         .sort((a, b) => {
           const aRelay = a.items.some((n) => n.entity_type === 'UNLISTED') ? 0 : 1;
           const bRelay = b.items.some((n) => n.entity_type === 'UNLISTED') ? 0 : 1;
           return aRelay - bRelay;
         });
+
+      // For generic sectors without unlisted/equity nodes, split wings symmetrically around Core Anchor
+      if (rightGroups.length === 0 && leftGroups.length >= 2) {
+        const half = Math.ceil(leftGroups.length / 2);
+        rightGroups = leftGroups.slice(half);
+        leftGroups = leftGroups.slice(0, half);
+      }
 
       const leftCols = leftGroups.map((g) => buildSegmentColumn(layer.code, g.segment, g.items, expandedSegments));
       const rightCols = rightGroups.map((g) => buildSegmentColumn(layer.code, g.segment, g.items, expandedSegments));

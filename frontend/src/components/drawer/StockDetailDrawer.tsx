@@ -51,6 +51,8 @@ import { FinancialOverridePanel } from './FinancialOverridePanel';
 
 interface StockDetailDrawerProps {
   themeSlug: string;
+  themeName: string;
+  layers: Array<{ code: string; name: string }>;
   entityId: number;
   corePaths: number[][];
   nodeMap: Map<number, GraphNodeData>;
@@ -75,7 +77,7 @@ const STATUS_LABEL: Record<StatusTier, { text: string; dots: string; desc: strin
   CORE_LEADER: {
     text: '核心龙头',
     dots: '●●●',
-    desc: '昇腾链主干高绑定标的',
+    desc: '产业链主干高绑定代表标的',
     badgeClass: 'border-amber-200/90 bg-amber-50/90 text-amber-800',
   },
   KEY_PLAYER: {
@@ -103,7 +105,7 @@ const SOURCE_LABEL: Record<string, string> = {
   ANNOUNCEMENT: '公司公告/财报',
   HUDONGYI: '互动易回复',
   REPORT: '券商研报',
-  JYS_CHAIN: '韭研产业库',
+  JYS_CHAIN: '产业库公开线索',
   INTERVIEW: '调研纪要',
 };
 
@@ -117,6 +119,8 @@ const DATA_SOURCE_LABEL: Record<string, string> = {
 
 export function StockDetailDrawer({
   themeSlug,
+  themeName,
+  layers,
   entityId,
   corePaths,
   nodeMap,
@@ -484,6 +488,8 @@ export function StockDetailDrawer({
           {isEditing ? (
             <EntityEditForm
               detail={data}
+              themeName={themeName}
+              layers={layers}
               isSaving={updateEntityMutation.isPending}
               errorMessage={
                 updateEntityMutation.error instanceof Error ? updateEntityMutation.error.message : null
@@ -550,7 +556,7 @@ export function StockDetailDrawer({
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-primary">
                     <GitBranch className="h-3.5 w-3.5 text-blue-600" />
-                    昇腾链穿透路径与上下游关联
+                    {themeName}穿透路径与上下游关联
                   </div>
                   <button
                     type="button"
@@ -762,7 +768,7 @@ export function StockDetailDrawer({
                   </div>
                   {data.revenue_exposure && (
                     <div className="mt-2 rounded-lg bg-blue-50/60 px-3 py-2 text-[11px] leading-relaxed text-slate-700">
-                      <span className="font-semibold text-blue-800">昇腾业务敞口：</span>
+                      <span className="font-semibold text-blue-800">本链业务敞口：</span>
                       {data.revenue_exposure}
                     </div>
                   )}

@@ -30,8 +30,14 @@ class ThemeSummaryOut(_Schema):
     description: str
     core_entity_id: int | None
     catalyst_summary: str
+    source_type: str = "CURATED"
+    external_code: str | None = None
     entity_count: int
     a_share_count: int
+    segment_count: int = 0
+    core_leaders: list[str] = Field(default_factory=list)
+    last_market_sync_at: datetime | None = None
+    updated_at: datetime | None = None
 
 
 class ThemeLayerOut(_Schema):
@@ -322,4 +328,78 @@ class JysImportOut(_Schema):
     downgraded_unverified_count: int
     committed_count: int = 0
     candidates: list[JysCandidateOut]
+    message: str
+
+
+class CatalogSectorOut(_Schema):
+    id: int
+    name: str
+    category: str
+    is_hot: bool = False
+    hot_rank: int | None = None
+    has_direct_code: bool = False
+    stock_count: int | None = None
+    status: str = "AVAILABLE"
+    existing_theme_slug: str | None = None
+
+
+class CatalogListOut(_Schema):
+    items: list[CatalogSectorOut]
+    hot_items: list[CatalogSectorOut]
+    total_count: int
+    last_refreshed_at: datetime | None = None
+    is_refreshing: bool = False
+
+
+class CatalogRefreshOut(_Schema):
+    status: str
+    total_count: int
+    hot_count: int
+    message: str
+    last_refreshed_at: datetime | None = None
+
+
+class PreflightRequestIn(BaseModel):
+    query: str = Field(..., min_length=1, max_length=60)
+    catalog_id: int | None = None
+    force_remote: bool = False
+
+
+class PreflightCandidateOut(_Schema):
+    code: str
+    name: str
+    stock_count: int | None = None
+    existing_theme_slug: str | None = None
+    is_large: bool = False
+    recommended_limit: int | None = None
+
+
+class PreflightResponseOut(_Schema):
+    decision: Literal["EXISTING", "CANDIDATES", "REJECTED", "RATE_LIMITED", "NEED_REMOTE"]
+    normalized_query: str
+    reason: str
+    existing_theme: ThemeSummaryOut | None = None
+    candidates: list[PreflightCandidateOut] = Field(default_factory=list)
+    from_cache: bool = False
+
+
+class ThemeGenerateIn(BaseModel):
+    code: str = Field(..., min_length=1, max_length=40)
+    name: str = Field(..., min_length=1, max_length=120)
+    max_stocks: int | None = Field(default=None, ge=3, le=500)
+    sync_market: bool = True
+
+
+class ThemeGenerateOut(_Schema):
+    theme: ThemeSummaryOut
+    imported_count: int
+    filtered_fake_count: int
+    skipped_non_a_share_count: int
+    market_sync_status: str
+    market_sync_message: str
+
+
+class ThemeDeleteOut(_Schema):
+    deleted_slug: str
+    removed_orphan_anchors: int = 0
     message: str

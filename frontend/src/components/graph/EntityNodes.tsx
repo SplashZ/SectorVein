@@ -128,7 +128,10 @@ export function CoreAnchorNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
     minPx: 15,
     maxPx: 21,
   });
-  const subtitleText = 'AI 算力芯片 · 超节点 · CANN 生态';
+  const subtitleText =
+    entity.moat_tags.length > 0
+      ? entity.moat_tags.slice(0, 3).join(' · ')
+      : entity.industry || '产业链核心中枢';
   const subtitlePx = computeAutoFitFontSize(subtitleText, {
     basePx: 12,
     zoom,
@@ -184,7 +187,7 @@ export function CoreAnchorNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
               className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-blue-500/20 px-2.5 py-0.5 font-semibold tracking-wide text-blue-200"
             >
               <Cpu className="h-3 w-3 shrink-0" />
-              核心锚点 · Ascend
+              核心锚点 · 产业链中枢
             </span>
             <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
           </div>

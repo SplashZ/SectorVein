@@ -1,14 +1,20 @@
 import type {
+  CatalogListResponse,
+  CatalogRefreshResponse,
   EntityCreatePayload,
   EntityDetail,
   EntityUpdatePayload,
   FinancialOverridePayload,
   FinancialReport,
   GraphEdgeData,
+  PreflightResponse,
   RelationCreatePayload,
   StockLookupResult,
   SyncLog,
   SyncStatus,
+  ThemeDeleteResponse,
+  ThemeGeneratePayload,
+  ThemeGenerateResponse,
   ThemeGraph,
   ThemeSummary,
 } from '../types/graph';
@@ -125,5 +131,43 @@ export function upsertManualFinancial(
   return requestJson<FinancialReport>(`/entities/${entityId}/financials`, {
     method: 'PUT',
     body: JSON.stringify(payload),
+  });
+}
+
+export function fetchCatalogSectors(q?: string, limit = 600): Promise<CatalogListResponse> {
+  const params = new URLSearchParams();
+  if (q && q.trim()) params.set('q', q.trim());
+  params.set('limit', String(limit));
+  return requestJson<CatalogListResponse>(`/catalog/sectors?${params.toString()}`);
+}
+
+export function refreshCatalogSectors(): Promise<CatalogRefreshResponse> {
+  return requestJson<CatalogRefreshResponse>('/catalog/refresh', {
+    method: 'POST',
+  });
+}
+
+export function preflightTheme(payload: {
+  query: string;
+  catalog_id?: number | null;
+  force_remote?: boolean;
+}): Promise<PreflightResponse> {
+  return requestJson<PreflightResponse>('/themes/preflight', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function generateTheme(payload: ThemeGeneratePayload): Promise<ThemeGenerateResponse> {
+  return requestJson<ThemeGenerateResponse>('/themes/generate', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteTheme(slug: string, force = false): Promise<ThemeDeleteResponse> {
+  const suffix = force ? '?force=true' : '';
+  return requestJson<ThemeDeleteResponse>(`/themes/${encodeURIComponent(slug)}${suffix}`, {
+    method: 'DELETE',
   });
 }

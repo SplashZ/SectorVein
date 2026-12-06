@@ -12,6 +12,8 @@ import type {
 
 interface EntityEditFormProps {
   detail: EntityDetail;
+  themeName: string;
+  layers: Array<{ code: string; name: string }>;
   isSaving: boolean;
   errorMessage?: string | null;
   onCancel: () => void;
@@ -24,6 +26,8 @@ const LABEL_CLASS = 'mb-1 block text-[11px] font-medium text-slate-500';
 
 export function EntityEditForm({
   detail,
+  themeName,
+  layers,
   isSaving,
   errorMessage,
   onCancel,
@@ -133,9 +137,19 @@ export function EntityEditForm({
                 onChange={(e) => setLayerCode(e.target.value as 'upstream' | 'midstream' | 'downstream')}
                 className={INPUT_CLASS}
               >
-                <option value="upstream">上游：核心芯片与零部件</option>
-                <option value="midstream">中游：昇腾核心与整机</option>
-                <option value="downstream">下游：算力基建与软件</option>
+                {layers.length > 0 ? (
+                  layers.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.name}
+                    </option>
+                  ))
+                ) : (
+                  <>
+                    <option value="upstream">上游：核心材料与关键部件</option>
+                    <option value="midstream">中游：核心环节与产品</option>
+                    <option value="downstream">下游：应用场景与服务</option>
+                  </>
+                )}
               </select>
             </div>
             <div>
@@ -199,7 +213,7 @@ export function EntityEditForm({
           </div>
 
           <div>
-            <label className={LABEL_CLASS}>昇腾业务敞口说明</label>
+            <label className={LABEL_CLASS}>本链业务敞口说明</label>
             <input
               data-testid="edit-revenue-exposure-input"
               type="text"
@@ -232,7 +246,7 @@ export function EntityEditForm({
               onClick={() =>
                 setProducts((prev) => [
                   ...prev,
-                  { product_name: '', target_customer: '华为昇腾', market_share: '', description: '' },
+                  { product_name: '', target_customer: themeName, market_share: '', description: '' },
                 ])
               }
               className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-medium text-blue-700 hover:bg-blue-100"

@@ -6,7 +6,7 @@ from collections.abc import Generator
 import os
 from pathlib import Path
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -48,10 +48,32 @@ engine = create_db_engine()
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
 
+def _run_lightweight_migrations(target_engine) -> None:
+    """Idempotently add new columns to existing SQLite tables so upgrade never drops cached data."""
+    if not str(target_engine.url).startswith("sqlite"):
+        return
+    with target_engine.begin() as conn:
+        cols = {row[1] for row in conn.execute(text("PRAGMA table_info(themes)")).fetchall()}
+        if cols:
+            if "source_type" not in cols:
+                conn.execute(text("ALTER TABLE themes ADD COLUMN source_type VARCHAR(24) NOT NULL DEFAULT 'CURATED'"))
+            if "external_code" not in cols:
+                conn.execute(text("ALTER TABLE themes ADD COLUMN external_code VARCHAR(40)"))
+                conn.execute(text("CREATE INDEX IF NOT EXISTS ix_themes_external_code ON themes (external_code)"))
+            conn.execute(
+                text(
+                    "UPDATE themes SET external_code = '0018' "
+                    "WHERE slug = 'huawei-ascend' AND (external_code IS NULL OR external_code = '')"
+                )
+            )
+
+
 def init_db(target_engine=None) -> None:
     from . import models  # noqa: F401
 
-    Base.metadata.create_all(bind=target_engine or engine)
+    eng = target_engine or engine
+    Base.metadata.create_all(bind=eng)
+    _run_lightweight_migrations(eng)
 
 
 def get_db() -> Generator[Session, None, None]:

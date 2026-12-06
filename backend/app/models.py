@@ -34,6 +34,8 @@ class Theme(Base):
         Integer, ForeignKey("entities.id", ondelete="SET NULL"), nullable=True
     )
     catalyst_summary: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    source_type: Mapped[str] = mapped_column(String(24), default="CURATED", nullable=False)  # CURATED | AUTO
+    external_code: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 
@@ -219,3 +221,44 @@ class SyncLog(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     message: Mapped[str] = mapped_column(Text, default="", nullable=False)
+
+
+class SectorCatalog(Base):
+    """Multi-channel fused sector/concept directory cached locally in SQLite."""
+
+    __tablename__ = "sector_catalog"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True, nullable=False, index=True)
+    normalized_name: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
+    category: Mapped[str] = mapped_column(String(24), default="CONCEPT", nullable=False)  # INDUSTRY | CONCEPT | HOT | FORWARD | DISCOVERED
+    is_hot: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    hot_rank: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    external_code: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    stock_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="AVAILABLE", nullable=False)  # AVAILABLE | UNSUPPORTED
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+
+class SectorSearchCache(Base):
+    """Persistent positive/negative 10-minute TTL cache for preflight lookups."""
+
+    __tablename__ = "sector_search_cache"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    normalized_query: Mapped[str] = mapped_column(String(120), unique=True, nullable=False, index=True)
+    raw_query: Mapped[str] = mapped_column(String(120), nullable=False)
+    has_results: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    candidates_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+
+class CatalogMeta(Base):
+    """Lightweight key-value metadata for catalog refresh timestamps."""
+
+    __tablename__ = "catalog_meta"
+
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)

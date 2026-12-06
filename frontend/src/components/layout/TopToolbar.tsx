@@ -1,14 +1,30 @@
 import { useMemo, useRef, useState } from 'react';
-import { Crown, Database, Layers, Maximize2, Plus, RefreshCw, Search, Sparkles, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  Crown,
+  Database,
+  Layers,
+  Maximize2,
+  Plus,
+  RefreshCw,
+  Search,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import type { GraphNodeData, QuickFilter, ThemeSummary } from '../../types/graph';
 import { searchEntities } from '../../utils/searchMatch';
 
 interface TopToolbarProps {
   theme: ThemeSummary;
+  themes: ThemeSummary[];
   nodes: GraphNodeData[];
   filter: QuickFilter;
   isSyncingMarket: boolean;
   isSyncingFinancials: boolean;
+  onBackToHub: () => void;
+  onSwitchTheme: (slug: string) => void;
   onFilterChange: (filter: QuickFilter) => void;
   onSelectNode: (entityId: number) => void;
   onResetView: () => void;
@@ -26,10 +42,13 @@ const FILTER_OPTIONS: Array<{ value: QuickFilter; label: string; highlight?: boo
 
 export function TopToolbar({
   theme,
+  themes,
   nodes,
   filter,
   isSyncingMarket,
   isSyncingFinancials,
+  onBackToHub,
+  onSwitchTheme,
   onFilterChange,
   onSelectNode,
   onResetView,
@@ -39,10 +58,12 @@ export function TopToolbar({
 }: TopToolbarProps) {
   const [query, setQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isThemeMenuOpen, setIsThemeMenuOpen] = useState(false);
   const [showLegend, setShowLegend] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const matches = useMemo(() => searchEntities(nodes, query, 8), [nodes, query]);
+  const relayCount = Math.max(0, theme.entity_count - theme.a_share_count - 1);
 
   const handlePick = (entityId: number) => {
     onSelectNode(entityId);
@@ -54,25 +75,108 @@ export function TopToolbar({
   const trimmedLen = query.trim().length;
 
   return (
-    <header className="relative z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-slate-200/85 bg-white/95 px-5 backdrop-blur-md">
-      {/* Left: Brand & Active Theme */}
-      <div className="flex items-center gap-3">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0F172A] text-white shadow-sm">
-          <Layers className="h-4 w-4" />
+    <header className="relative z-30 flex h-14 shrink-0 items-center justify-between gap-2.5 border-b border-slate-200/85 bg-white/95 px-4 backdrop-blur-md">
+      {/* Left: Back to Hub + Active Theme Switcher */}
+      <div className="flex shrink-0 items-center gap-2">
+        <button
+          type="button"
+          data-testid="back-to-hub-btn"
+          onClick={onBackToHub}
+          title="返回板块工作台"
+          className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50/90 px-2.5 text-[12px] font-medium text-ink-secondary transition hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700"
+        >
+          <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+          <span className="hidden sm:inline">全部板块</span>
+        </button>
+
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            data-testid="theme-switcher-btn"
+            onClick={() => setIsThemeMenuOpen((v) => !v)}
+            onBlur={() => window.setTimeout(() => setIsThemeMenuOpen(false), 180)}
+            className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 transition hover:bg-slate-100/90"
+          >
+            <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#0F172A] text-white shadow-xs">
+              <Layers className="h-3.5 w-3.5" />
+            </div>
+            <h1 className="max-w-[140px] truncate text-[14px] font-semibold tracking-tight text-ink-primary xl:max-w-[180px]">
+              {theme.name}
+            </h1>
+            <ChevronDown
+              className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${isThemeMenuOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
+
+          {isThemeMenuOpen && (
+            <div
+              data-testid="theme-switcher-menu"
+              className="editorial-scroll absolute left-0 top-10 z-50 max-h-[360px] w-72 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1.5 shadow-xl"
+            >
+              <div className="px-3 py-1 text-[11px] font-medium text-ink-muted">
+                切换已生成板块（{themes.length}）
+              </div>
+              {themes.map((item) => {
+                const isActive = item.slug === theme.slug;
+                return (
+                  <button
+                    key={item.slug}
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      setIsThemeMenuOpen(false);
+                      if (!isActive) onSwitchTheme(item.slug);
+                    }}
+                    className={[
+                      'flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[12.5px] transition',
+                      isActive ? 'bg-blue-50/70 font-semibold text-blue-800' : 'text-ink-primary hover:bg-slate-50',
+                    ].join(' ')}
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="truncate">{item.name}</span>
+                      <span
+                        className={`shrink-0 rounded-full px-1.5 py-[1px] text-[10px] font-medium ${
+                          item.source_type === 'CURATED'
+                            ? 'bg-blue-50 text-blue-700'
+                            : 'bg-teal-50 text-teal-700'
+                        }`}
+                      >
+                        {item.source_type === 'CURATED' ? '精校' : '自动'}
+                      </span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5 text-[11px] text-ink-muted">
+                      <span className="tabular-nums">{item.a_share_count} 股</span>
+                      {isActive && <Check className="h-3.5 w-3.5 text-blue-600" />}
+                    </div>
+                  </button>
+                );
+              })}
+              <div className="mt-1 border-t border-slate-100 pt-1">
+                <button
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    setIsThemeMenuOpen(false);
+                    onBackToHub();
+                  }}
+                  className="flex w-full items-center gap-1.5 px-3 py-2 text-[12px] font-medium text-blue-700 hover:bg-blue-50/60"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  探索或新建其他板块
+                </button>
+              </div>
+            </div>
+          )}
         </div>
-        <div className="flex items-center gap-2.5">
-          <h1 className="text-[15px] font-semibold tracking-tight text-ink-primary">
-            {theme.name}
-          </h1>
-          <span className="tabular-nums rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
-            {theme.a_share_count} A股 · {Math.max(0, theme.entity_count - theme.a_share_count - 1)} 中继
-          </span>
-        </div>
+
+        <span className="tabular-nums hidden shrink-0 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-ink-secondary xl:inline">
+          {theme.a_share_count} A股{relayCount > 0 ? ` · ${relayCount} 中继` : ''}
+        </span>
       </div>
 
       {/* Center: Pinyin + Code/Name/Segment Search & Quick Filters */}
-      <div className="flex items-center gap-2.5">
-        <div className="relative w-64 xl:w-72">
+      <div className="flex min-w-0 items-center gap-2">
+        <div className="relative w-48 xl:w-64">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
           <input
             ref={inputRef}
@@ -201,7 +305,7 @@ export function TopToolbar({
         </div>
 
         {/* Quick filter segmented control */}
-        <div className="flex items-center rounded-lg border border-slate-200/90 bg-slate-100/75 p-0.5">
+        <div className="flex shrink-0 items-center rounded-lg border border-slate-200/90 bg-slate-100/75 p-0.5">
           {FILTER_OPTIONS.map((opt) => {
             const active = filter === opt.value;
             return (
@@ -210,13 +314,13 @@ export function TopToolbar({
                 type="button"
                 onClick={() => onFilterChange(opt.value)}
                 className={[
-                  'inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium transition',
+                  'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium transition',
                   active
                     ? 'bg-white text-ink-primary shadow-sm'
                     : 'text-ink-secondary hover:text-ink-primary',
                 ].join(' ')}
               >
-                {opt.highlight && <Crown className="h-3 w-3 text-amber-500" />}
+                {opt.highlight && <Crown className="h-3 w-3 shrink-0 text-amber-500" />}
                 {opt.label}
               </button>
             );
@@ -262,13 +366,13 @@ export function TopToolbar({
           </button>
         </div>
 
-        <div className="relative">
+        <div className="relative shrink-0">
           <button
             type="button"
             onClick={() => setShowLegend((v) => !v)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[12px] font-medium text-ink-secondary transition hover:border-slate-300 hover:text-ink-primary"
+            className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 text-[12px] font-medium text-ink-secondary transition hover:border-slate-300 hover:text-ink-primary"
           >
-            <Sparkles className="h-3.5 w-3.5 text-blue-600" />
+            <Sparkles className="h-3.5 w-3.5 shrink-0 text-blue-600" />
             图例
           </button>
           {showLegend && (
@@ -315,9 +419,9 @@ export function TopToolbar({
         <button
           type="button"
           onClick={onResetView}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[12px] font-medium text-ink-secondary transition hover:border-slate-300 hover:text-ink-primary"
+          className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 text-[12px] font-medium text-ink-secondary transition hover:border-slate-300 hover:text-ink-primary"
         >
-          <Maximize2 className="h-3.5 w-3.5" />
+          <Maximize2 className="h-3.5 w-3.5 shrink-0" />
           适应画布
         </button>
       </div>
