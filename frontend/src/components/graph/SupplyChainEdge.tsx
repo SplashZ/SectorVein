@@ -17,6 +17,7 @@ export interface SupplyChainEdgeData extends Record<string, unknown> {
   strength: 'CORE' | 'NORMAL';
   isHighlighted: boolean;
   isDimmed: boolean;
+  isHoverSoftened?: boolean;
   allowLabel?: boolean;
   curveOffset?: number;
   waypoints?: RoutePoint[];
@@ -50,6 +51,7 @@ export function SupplyChainEdge({
   const strength = data?.strength ?? 'NORMAL';
   const isHighlighted = Boolean(data?.isHighlighted);
   const isDimmed = Boolean(data?.isDimmed);
+  const isHoverSoftened = Boolean(data?.isHoverSoftened);
   const allowLabel = data?.allowLabel ?? true;
   const curveOffset = data?.curveOffset ?? 0;
   const waypoints = data?.waypoints ?? [];
@@ -102,35 +104,40 @@ export function SupplyChainEdge({
 
   const styleMeta = EDGE_PALETTE[relationType] ?? EDGE_PALETTE.DIRECT_SUPPLY;
 
-  // Clean subway-trunk idle rendering + laser-sharp hover/click highlight:
-  // - Idle CORE trunks stay calm & legible; secondary NORMAL edges whisper quietly so 50+ nodes stay clean
-  // - Hovering or clicking any node illuminates ONLY its penetration path with halo + animated flow
-  let strokeColor = strength === 'CORE' ? '#94A3B8' : '#CBD5E1';
-  let strokeWidth = strength === 'CORE' ? 1.6 : 1;
-  let opacity = strength === 'CORE' ? 0.62 : 0.14;
+  // Balanced legibility across all zoom levels without flicker:
+  // - Idle bundled trunks & normal edges stay clearly legible along open corridors
+  // - Hover gently emphasizes only the active path while softening others calmly (no strobe)
+  // - Click selection locks focus and dims unrelated paths cleanly
+  let strokeColor = strength === 'CORE' ? '#64748B' : '#94A3B8';
+  let strokeWidth = strength === 'CORE' ? 1.95 : 1.4;
+  let opacity = strength === 'CORE' ? 0.8 : 0.52;
 
   if (isHighlighted) {
     strokeColor = styleMeta.color;
-    strokeWidth = 2.75;
+    strokeWidth = 2.85;
     opacity = 1;
   } else if (isDimmed) {
     strokeColor = '#CBD5E1';
-    strokeWidth = 1;
-    opacity = 0.06;
+    strokeWidth = 1.1;
+    opacity = 0.12;
+  } else if (isHoverSoftened) {
+    strokeColor = strength === 'CORE' ? '#94A3B8' : '#CBD5E1';
+    strokeWidth = strength === 'CORE' ? 1.5 : 1.15;
+    opacity = strength === 'CORE' ? 0.36 : 0.24;
   } else if (lod === 'macro') {
     if (strength === 'CORE') {
-      strokeColor = '#94A3B8';
-      strokeWidth = 1.85;
-      opacity = 0.72;
+      strokeColor = '#64748B';
+      strokeWidth = 2.1;
+      opacity = 0.82;
     } else {
-      strokeColor = '#CBD5E1';
-      strokeWidth = 0.9;
-      opacity = 0.08;
+      strokeColor = '#94A3B8';
+      strokeWidth = 1.25;
+      opacity = 0.38;
     }
   } else if (lod === 'detail') {
-    strokeColor = strength === 'CORE' ? '#64748B' : '#CBD5E1';
-    strokeWidth = strength === 'CORE' ? 1.65 : 1.05;
-    opacity = strength === 'CORE' ? 0.65 : 0.18;
+    strokeColor = strength === 'CORE' ? '#475569' : '#64748B';
+    strokeWidth = strength === 'CORE' ? 2.05 : 1.5;
+    opacity = strength === 'CORE' ? 0.82 : 0.58;
   }
 
   const dashArray = isHighlighted

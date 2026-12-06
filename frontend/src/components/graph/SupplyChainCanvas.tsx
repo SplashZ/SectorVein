@@ -112,14 +112,27 @@ export function SupplyChainCanvas({
 }: SupplyChainCanvasProps) {
   const { fitView, setViewport, getViewport } = useReactFlow();
   const containerRef = useRef<HTMLDivElement>(null);
+  const hoverClearTimerRef = useRef<number | null>(null);
   const [showMiniMap, setShowMiniMap] = useState(false);
   const [hoveredEntityId, setHoveredEntityId] = useState<number | null>(null);
 
   useEffect(() => {
     if (selectedEntityId !== null) {
+      if (hoverClearTimerRef.current !== null) {
+        window.clearTimeout(hoverClearTimerRef.current);
+        hoverClearTimerRef.current = null;
+      }
       setHoveredEntityId(null);
     }
   }, [selectedEntityId]);
+
+  useEffect(() => {
+    return () => {
+      if (hoverClearTimerRef.current !== null) {
+        window.clearTimeout(hoverClearTimerRef.current);
+      }
+    };
+  }, []);
 
   const layout = useMemo(
     () => computeWidescreenBandLayout(layers, nodes, expandedSegments),
@@ -139,8 +152,9 @@ export function SupplyChainCanvas({
     [selectedEntityId, hoveredEntityId, nodes, edges, coreAnchorId],
   );
 
-  const activeHighlight = selectedEntityId !== null ? highlight : hoverHighlight ?? highlight;
-  const hasFocus = selectedEntityId !== null || hoveredEntityId !== null;
+  const hasSelection = selectedEntityId !== null;
+  const hasHover = !hasSelection && hoveredEntityId !== null;
+  const activeHighlight = hasSelection ? highlight : hoverHighlight ?? highlight;
 
   // Click any segment header to fly smoothly into Detail LOD (1.22x) centered on that segment
   const handleFocusSegment = useCallback(
@@ -303,7 +317,9 @@ export function SupplyChainCanvas({
         };
         const isSelected = selectedEntityId === entity.entity_id;
         const isHighlighted = activeHighlight.highlightedNodeIds.has(entity.entity_id);
-        const isDimmed = hasFocus && !isHighlighted;
+        // Never dim all other 30+ cards on transient hover (causes full-screen strobe flicker!);
+        // dim unrelated cards ONLY when a node is explicitly clicked/selected.
+        const isDimmed = hasSelection && !isHighlighted;
 
         const nodeType =
           entity.entity_type === 'CORE_ANCHOR'
@@ -330,7 +346,7 @@ export function SupplyChainCanvas({
       });
 
     return [...backdropBands, ...backdropSegments, ...entityNodes];
-  }, [layout, nodes, selectedEntityId, activeHighlight, hasFocus, onToggleSegment, handleFocusSegment]);
+  }, [layout, nodes, selectedEntityId, activeHighlight, hasSelection, onToggleSegment, handleFocusSegment]);
 
   const rfEdges = useMemo<Edge<SupplyChainEdgeData>[]>(() => {
     const visibleEdges = edges.filter(
@@ -434,7 +450,8 @@ export function SupplyChainCanvas({
     const resolvedLabels = resolveEdgeLabelCollisions(activeLabelInputs);
 
     return routedItems.map(({ edge, isHighlighted, smartRoute, defaultLabelPoint }) => {
-      const isDimmed = hasFocus && !isHighlighted;
+      const isDimmed = hasSelection && !isHighlighted;
+      const isHoverSoftened = hasHover && !isHighlighted;
 
       const groupMeta = pairIndices.get(edge.id);
       let curveOffset = 0;
@@ -442,7 +459,7 @@ export function SupplyChainCanvas({
         curveOffset = (groupMeta.idx - (groupMeta.total - 1) / 2) * 24;
       }
 
-      const showArrow = isHighlighted || (!hasFocus && edge.strength === 'CORE');
+      const showArrow = isHighlighted || (!hasSelection && edge.strength === 'CORE');
       const markerColor = isHighlighted
         ? edge.relation_type === 'EQUITY'
           ? '#D97706'
@@ -451,7 +468,9 @@ export function SupplyChainCanvas({
             : edge.relation_type === 'ECOSYSTEM'
               ? '#0D9488'
               : '#2563EB'
-        : '#94A3B8';
+        : isHoverSoftened
+          ? '#94A3B8'
+          : '#64748B';
 
       return {
         id: `edge-${edge.id}`,
@@ -461,13 +480,13 @@ export function SupplyChainCanvas({
         targetHandle: smartRoute.targetHandle,
         type: 'supplyChain',
         // Highlighted paths rise cleanly above all cards (zIndex 40);
-        // idle bundled trunks sit at zIndex 14 along open gutters/highways.
-        zIndex: isHighlighted ? 40 : isDimmed ? 3 : edge.strength === 'CORE' ? 14 : 6,
+        // all visible idle corridor edges stay cleanly above segment borders at zIndex 14.
+        zIndex: isHighlighted ? 40 : isDimmed ? 3 : 14,
         markerEnd: showArrow
           ? {
               type: MarkerType.ArrowClosed,
-              width: isHighlighted ? 15 : 12,
-              height: isHighlighted ? 15 : 12,
+              width: isHighlighted ? 15 : 13,
+              height: isHighlighted ? 15 : 13,
               color: markerColor,
             }
           : undefined,
@@ -477,6 +496,7 @@ export function SupplyChainCanvas({
           strength: edge.strength,
           isHighlighted,
           isDimmed,
+          isHoverSoftened,
           allowLabel: allowLabels,
           curveOffset,
           waypoints: smartRoute.waypoints,
@@ -484,7 +504,7 @@ export function SupplyChainCanvas({
         },
       };
     });
-  }, [edges, layout, activeHighlight, hasFocus]);
+  }, [edges, layout, activeHighlight, hasSelection, hasHover]);
 
   // Fit full 3-band widescreen poster on initial load or explicit reset
   useEffect(() => {
@@ -579,19 +599,31 @@ export function SupplyChainCanvas({
   const handleNodeMouseEnter = useCallback(
     (_event: React.MouseEvent, node: Node) => {
       if (selectedEntityId !== null || !node.id.startsWith('entity-')) return;
+      if (hoverClearTimerRef.current !== null) {
+        window.clearTimeout(hoverClearTimerRef.current);
+        hoverClearTimerRef.current = null;
+      }
       const eid = Number(node.id.replace('entity-', ''));
       if (!Number.isNaN(eid) && eid !== coreAnchorId) {
-        setHoveredEntityId(eid);
+        setHoveredEntityId((prev) => (prev === eid ? prev : eid));
       }
     },
     [selectedEntityId, coreAnchorId],
   );
 
-  const handleNodeMouseLeave = useCallback(() => {
-    if (selectedEntityId === null) {
-      setHoveredEntityId(null);
-    }
-  }, [selectedEntityId]);
+  const handleNodeMouseLeave = useCallback(
+    (_event: React.MouseEvent, node: Node) => {
+      if (selectedEntityId !== null || !node.id.startsWith('entity-')) return;
+      if (hoverClearTimerRef.current !== null) {
+        window.clearTimeout(hoverClearTimerRef.current);
+      }
+      hoverClearTimerRef.current = window.setTimeout(() => {
+        setHoveredEntityId(null);
+        hoverClearTimerRef.current = null;
+      }, 90);
+    },
+    [selectedEntityId],
+  );
 
   return (
     <div ref={containerRef} className="relative h-full w-full bg-canvas">

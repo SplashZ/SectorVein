@@ -153,7 +153,7 @@ export function CoreAnchorNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
         isMacro ? 'items-center justify-center text-center' : 'justify-between',
         isSelected
           ? 'ring-2 ring-blue-500 ring-offset-2 ring-offset-[#F7F8FA] shadow-anchor'
-          : 'border border-blue-400/45 shadow-anchor hover:-translate-y-0.5',
+          : 'border border-blue-400/45 shadow-anchor hover:border-blue-400/80',
         isDimmed ? 'opacity-25' : 'opacity-100',
       ].join(' ')}
     >
@@ -242,14 +242,14 @@ export function StockEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
   const borderShadowClass = isSelected
     ? 'border border-blue-600 shadow-cardSelected'
     : isHighlighted
-      ? 'border border-blue-400/90 shadow-cardHover'
+      ? 'border border-blue-500/95 shadow-cardHover'
       : isLeader
         ? isMacro
-          ? 'border-[1.5px] border-blue-400/90 shadow-[0_6px_18px_rgba(37,99,235,0.14)] hover:-translate-y-[1px]'
-          : 'border border-blue-200/95 shadow-[0_4px_14px_rgba(37,99,235,0.08)] hover:-translate-y-[1px] hover:border-blue-300 hover:shadow-cardHover'
+          ? 'border-[1.5px] border-blue-400/90 shadow-[0_6px_18px_rgba(37,99,235,0.14)] hover:border-blue-500'
+          : 'border border-blue-200/95 shadow-[0_4px_14px_rgba(37,99,235,0.08)] hover:border-blue-400 hover:shadow-cardHover'
         : isElastic
-          ? 'border border-slate-200/80 shadow-xs hover:-translate-y-[1px] hover:border-slate-300 hover:bg-white'
-          : 'border border-slate-200/95 shadow-card hover:-translate-y-[1px] hover:border-slate-300 hover:shadow-cardHover';
+          ? 'border border-slate-200/80 shadow-xs hover:border-blue-300 hover:bg-white'
+          : 'border border-slate-200/95 shadow-card hover:border-blue-300 hover:shadow-cardHover';
 
   const macroNamePx = computeAutoFitFontSize(entity.name, {
     basePx: isLeader ? 19 : isElastic ? 16.5 : 17.5,
@@ -498,7 +498,7 @@ export function RelayEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
           ? 'border-blue-600 bg-blue-50/70 shadow-cardSelected'
           : isHighlighted
             ? 'border-blue-500 bg-white shadow-cardHover'
-            : 'border-slate-400/90 hover:-translate-y-[1px] hover:border-slate-500 hover:bg-white',
+            : 'border-slate-400/90 hover:border-blue-400 hover:bg-white',
         isDimmed ? 'opacity-[0.16]' : 'opacity-100',
       ].join(' ')}
     >
