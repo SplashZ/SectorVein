@@ -98,9 +98,9 @@ export function App() {
 
   useEffect(() => {
     if (!activeThemeSlug) {
-      document.title = '产业链投研图谱工作台';
+      document.title = 'SectorVein · 产业链投研图谱工作台';
     } else if (graph?.theme?.name) {
-      document.title = `产业链投研图谱工作台 · ${graph.theme.name}`;
+      document.title = `SectorVein · ${graph.theme.name}`;
     }
   }, [activeThemeSlug, graph?.theme?.name]);
 

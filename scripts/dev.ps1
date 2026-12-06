@@ -1,6 +1,6 @@
-<#
+﻿<#
 .SYNOPSIS
-    Windows one-click launcher for Supply Chain Investment Research Workbench (FastAPI + Vite).
+    Windows one-click launcher for SectorVein (FastAPI + Vite).
 
 .DESCRIPTION
     Starts the local FastAPI backend (http://127.0.0.1:8000) and Vite frontend (http://127.0.0.1:5173)
@@ -33,7 +33,7 @@ $DbPath = Join-Path $BackendDir "data\investment.db"
 
 Write-Host ""
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host "  Supply Chain Investment Research Workbench (Windows Dev)" -ForegroundColor Cyan
+Write-Host "  SectorVein · 产业链投研图谱工作台 (Windows Dev)" -ForegroundColor Cyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 
 if (-not (Test-Path $VenvPython) -or -not (Test-Path $VenvUvicorn)) {
@@ -124,7 +124,7 @@ try {
     }
 
     Write-Host ""
-    Write-Host "  Workbench ready: http://127.0.0.1:5173/" -ForegroundColor Cyan
+    Write-Host "  SectorVein ready: http://127.0.0.1:5173/" -ForegroundColor Cyan
     Write-Host "  API Docs:        http://127.0.0.1:8000/docs" -ForegroundColor DarkCyan
     Write-Host "  Press Ctrl+C to stop both services cleanly." -ForegroundColor DarkGray
     Write-Host ""
@@ -138,7 +138,7 @@ try {
     }
 } finally {
     Write-Host ""
-    Write-Host "[Shutdown] Stopping workbench services..." -ForegroundColor Yellow
+    Write-Host "[Shutdown] Stopping SectorVein services..." -ForegroundColor Yellow
     if ($frontendProc -and -not $frontendProc.HasExited) {
         Stop-Process -Id $frontendProc.Id -Force -ErrorAction SilentlyContinue
     }

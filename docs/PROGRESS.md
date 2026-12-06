@@ -1,4 +1,4 @@
-# 项目里程碑进度与验收日志（PROGRESS）
+# SectorVein 项目里程碑进度与验收日志（PROGRESS）
 
 > **接续指引（新对话或 `/compact` 后必读）**：
 > 1. 先依次读取 `docs/SPEC.md`、`docs/DESIGN_SYSTEM.md` 与本文件；

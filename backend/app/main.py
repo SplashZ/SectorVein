@@ -65,7 +65,7 @@ async def lifespan(_app: FastAPI):
 
 def create_app() -> FastAPI:
     app = FastAPI(
-        title="Supply Chain Investment Research Workbench API",
+        title="SectorVein API",
         version=APP_VERSION,
         lifespan=lifespan,
     )

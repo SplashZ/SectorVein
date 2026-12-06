@@ -234,9 +234,12 @@ export function SectorHubPage({
             <Layers className="h-4 w-4" />
           </div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-[15px] font-semibold tracking-tight text-ink-primary">
-              产业链投研图谱工作台
+            <h1 className="text-[16px] font-bold tracking-tight text-ink-primary">
+              SectorVein
             </h1>
+            <span className="hidden text-[12px] font-medium text-ink-muted sm:inline">
+              产业链投研图谱
+            </span>
             <span className="tabular-nums rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-ink-secondary">
               已建图谱 {themes.length} 个
             </span>
