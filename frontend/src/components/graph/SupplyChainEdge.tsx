@@ -17,6 +17,7 @@ export interface SupplyChainEdgeData extends Record<string, unknown> {
   strength: 'CORE' | 'NORMAL';
   isHighlighted: boolean;
   isDimmed: boolean;
+  allowLabel?: boolean;
   curveOffset?: number;
   waypoints?: RoutePoint[];
   labelPoint?: RoutePoint | null;
@@ -42,13 +43,14 @@ export function SupplyChainEdge({
 }: EdgeProps<Edge<SupplyChainEdgeData>>) {
   const zoom = useStore((s) => Math.round(s.transform[2] * 50) / 50);
   const lod = getZoomLod(zoom);
-  const edgeLabelScale = getAdaptiveTextScale(zoom, 0.6, 0.92, 1.42);
-  const edgeLabelPx = clamp((data?.isHighlighted ? 12.5 : 12) * edgeLabelScale, 12, 16);
+  const edgeLabelScale = getAdaptiveTextScale(zoom, 0.6, 0.92, 1.38);
+  const edgeLabelPx = clamp(12.5 * edgeLabelScale, 12, 15);
 
   const relationType = data?.relationType ?? 'DIRECT_SUPPLY';
   const strength = data?.strength ?? 'NORMAL';
   const isHighlighted = Boolean(data?.isHighlighted);
   const isDimmed = Boolean(data?.isDimmed);
+  const allowLabel = data?.allowLabel ?? true;
   const curveOffset = data?.curveOffset ?? 0;
   const waypoints = data?.waypoints ?? [];
   const customLabelPoint = data?.labelPoint ?? null;
@@ -100,12 +102,12 @@ export function SupplyChainEdge({
 
   const styleMeta = EDGE_PALETTE[relationType] ?? EDGE_PALETTE.DIRECT_SUPPLY;
 
-  // Semantic zoom edge visibility when idle (no node selected):
-  // - crisp contrast along clean obstacle-free corridors & gutters
-  // - highlighted paths pop with white halo casing + animated directional stroke
-  let strokeColor = strength === 'CORE' ? '#64748B' : '#94A3B8';
-  let strokeWidth = strength === 'CORE' ? 1.85 : 1.35;
-  let opacity = strength === 'CORE' ? 0.65 : 0.45;
+  // Clean subway-trunk idle rendering + laser-sharp hover/click highlight:
+  // - Idle CORE trunks stay calm & legible; secondary NORMAL edges whisper quietly so 50+ nodes stay clean
+  // - Hovering or clicking any node illuminates ONLY its penetration path with halo + animated flow
+  let strokeColor = strength === 'CORE' ? '#94A3B8' : '#CBD5E1';
+  let strokeWidth = strength === 'CORE' ? 1.6 : 1;
+  let opacity = strength === 'CORE' ? 0.62 : 0.14;
 
   if (isHighlighted) {
     strokeColor = styleMeta.color;
@@ -113,22 +115,22 @@ export function SupplyChainEdge({
     opacity = 1;
   } else if (isDimmed) {
     strokeColor = '#CBD5E1';
-    strokeWidth = 1.15;
-    opacity = 0.08;
+    strokeWidth = 1;
+    opacity = 0.06;
   } else if (lod === 'macro') {
     if (strength === 'CORE') {
-      strokeColor = '#64748B';
-      strokeWidth = 2.1;
+      strokeColor = '#94A3B8';
+      strokeWidth = 1.85;
       opacity = 0.72;
     } else {
       strokeColor = '#CBD5E1';
-      strokeWidth = 1.1;
-      opacity = 0.16;
+      strokeWidth = 0.9;
+      opacity = 0.08;
     }
   } else if (lod === 'detail') {
-    strokeColor = strength === 'CORE' ? '#475569' : '#94A3B8';
-    strokeWidth = strength === 'CORE' ? 2 : 1.5;
-    opacity = strength === 'CORE' ? 0.75 : 0.58;
+    strokeColor = strength === 'CORE' ? '#64748B' : '#CBD5E1';
+    strokeWidth = strength === 'CORE' ? 1.65 : 1.05;
+    opacity = strength === 'CORE' ? 0.65 : 0.18;
   }
 
   const dashArray = isHighlighted
@@ -139,34 +141,21 @@ export function SupplyChainEdge({
         ? '6 4'
         : undefined;
 
-  const showLabel = Boolean(data?.edgeLabel) && (isHighlighted || (!isDimmed && lod === 'detail'));
-
-  const labelShiftX = waypoints.length === 0 && isVerticalEdge && curveOffset ? curveOffset * 1.15 : 0;
-  const labelShiftY = curveOffset
-    ? waypoints.length > 0
-      ? curveOffset > 0
-        ? 16
-        : -16
-      : !isVerticalEdge
-        ? curveOffset * 0.65
-        : curveOffset > 0
-          ? 12
-          : -12
-    : 0;
+  // Strictly show edge labels ONLY on focused (hovered/clicked) paths — never flood detail zoom!
+  const showLabel = Boolean(data?.edgeLabel) && isHighlighted && allowLabel;
 
   return (
     <>
-      {/* Crisp white halo casing behind highlighted or core paths so intersections stay razor-clear */}
-      {(isHighlighted || (!isDimmed && strength === 'CORE')) && (
+      {isHighlighted && (
         <path
           d={edgePath}
           fill="none"
           stroke="#FFFFFF"
-          strokeWidth={isHighlighted ? strokeWidth + 4.2 : strokeWidth + 2.4}
+          strokeWidth={strokeWidth + 4.4}
           strokeLinecap="round"
           strokeLinejoin="round"
           style={{
-            opacity: isHighlighted ? 0.94 : 0.72,
+            opacity: 0.94,
             pointerEvents: 'none',
           }}
         />
@@ -183,7 +172,7 @@ export function SupplyChainEdge({
           strokeDasharray: dashArray,
           opacity,
           pointerEvents: 'none',
-          transition: 'opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), stroke 180ms ease, stroke-width 180ms ease',
+          transition: 'opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), stroke 160ms ease, stroke-width 160ms ease',
         }}
       />
       {showLabel && (
@@ -193,16 +182,11 @@ export function SupplyChainEdge({
             data-adaptive-text="true"
             style={{
               position: 'absolute',
-              transform: `translate(-50%, -50%) translate(${labelX + labelShiftX}px, ${labelY + labelShiftY}px)`,
+              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
               fontSize: `${edgeLabelPx.toFixed(1)}px`,
               pointerEvents: 'none',
             }}
-            className={[
-              'nodrag nopan whitespace-nowrap rounded-full border px-2.5 py-0.5 backdrop-blur-sm transition-opacity',
-              isHighlighted
-                ? 'z-50 border-blue-200/95 bg-white/98 font-semibold text-ink-primary shadow-md'
-                : 'z-30 border-slate-200/85 bg-white/92 font-medium text-slate-600 shadow-xs',
-            ].join(' ')}
+            className="nodrag nopan z-50 whitespace-nowrap rounded-full border border-blue-200/95 bg-white/98 px-2.5 py-0.5 font-semibold text-ink-primary shadow-md backdrop-blur-sm transition-opacity"
           >
             {data?.edgeLabel}
           </div>

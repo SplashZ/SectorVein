@@ -13,9 +13,13 @@ import {
 } from '@xyflow/react';
 import { Compass, Map as MapIcon } from 'lucide-react';
 import type { GraphEdgeData, GraphNodeData, ThemeLayer } from '../../types/graph';
-import { computeSmartEdgeRoute } from '../../utils/edgeRouting';
+import {
+  computeSmartEdgeRoute,
+  resolveEdgeLabelCollisions,
+  type LabelAnchorInput,
+} from '../../utils/edgeRouting';
 import { CARD_WIDTH, computeWidescreenBandLayout } from '../../utils/graphLayout';
-import type { HighlightResult } from '../../utils/graphTraversal';
+import { computeHighlightState, type HighlightResult } from '../../utils/graphTraversal';
 import { ZOOM_LOD_PRESETS, getZoomLod, type ZoomLod } from '../../utils/zoomLod';
 import { BandBackdropNode, SegmentBackdropNode } from './BackdropNodes';
 import { CoreAnchorNode, RelayEntityNode, StockEntityNode } from './EntityNodes';
@@ -109,13 +113,34 @@ export function SupplyChainCanvas({
   const { fitView, setViewport, getViewport } = useReactFlow();
   const containerRef = useRef<HTMLDivElement>(null);
   const [showMiniMap, setShowMiniMap] = useState(false);
+  const [hoveredEntityId, setHoveredEntityId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (selectedEntityId !== null) {
+      setHoveredEntityId(null);
+    }
+  }, [selectedEntityId]);
 
   const layout = useMemo(
     () => computeWidescreenBandLayout(layers, nodes, expandedSegments),
     [layers, nodes, expandedSegments],
   );
 
-  const hasSelection = selectedEntityId !== null;
+  const coreAnchorId = useMemo(
+    () => nodes.find((n) => n.entity_type === 'CORE_ANCHOR')?.entity_id ?? null,
+    [nodes],
+  );
+
+  const hoverHighlight = useMemo(
+    () =>
+      selectedEntityId === null && hoveredEntityId !== null
+        ? computeHighlightState(hoveredEntityId, nodes, edges, coreAnchorId)
+        : null,
+    [selectedEntityId, hoveredEntityId, nodes, edges, coreAnchorId],
+  );
+
+  const activeHighlight = selectedEntityId !== null ? highlight : hoverHighlight ?? highlight;
+  const hasFocus = selectedEntityId !== null || hoveredEntityId !== null;
 
   // Click any segment header to fly smoothly into Detail LOD (1.22x) centered on that segment
   const handleFocusSegment = useCallback(
@@ -277,8 +302,8 @@ export function SupplyChainCanvas({
           height: 114,
         };
         const isSelected = selectedEntityId === entity.entity_id;
-        const isHighlighted = highlight.highlightedNodeIds.has(entity.entity_id);
-        const isDimmed = hasSelection && !isHighlighted;
+        const isHighlighted = activeHighlight.highlightedNodeIds.has(entity.entity_id);
+        const isDimmed = hasFocus && !isHighlighted;
 
         const nodeType =
           entity.entity_type === 'CORE_ANCHOR'
@@ -305,7 +330,7 @@ export function SupplyChainCanvas({
       });
 
     return [...backdropBands, ...backdropSegments, ...entityNodes];
-  }, [layout, nodes, selectedEntityId, highlight, hasSelection, onToggleSegment, handleFocusSegment]);
+  }, [layout, nodes, selectedEntityId, activeHighlight, hasFocus, onToggleSegment, handleFocusSegment]);
 
   const rfEdges = useMemo<Edge<SupplyChainEdgeData>[]>(() => {
     const visibleEdges = edges.filter(
@@ -332,28 +357,34 @@ export function SupplyChainCanvas({
       });
     }
 
-    // Group edges sharing the same source layer -> target layer highway so lanes fan out neatly
-    const laneGroups = new Map<string, number[]>();
+    // Group highlighted edges sharing a corridor so only active edges fan out cleanly;
+    // idle edges bundle neatly onto shared subway-style vertical gutters & horizontal trunks.
+    const highlightedLaneGroups = new Map<string, number[]>();
     for (const edge of visibleEdges) {
+      if (!activeHighlight.highlightedEdgeIds.has(edge.id)) continue;
       const sPos = layout.positions.get(edge.source_entity_id);
       const tPos = layout.positions.get(edge.target_entity_id);
       const laneKey = `${sPos?.layerCode ?? 'u'}->${tPos?.layerCode ?? 'm'}::${Math.round((sPos?.x ?? 0) / 280)}`;
-      const bucket = laneGroups.get(laneKey) ?? [];
+      const bucket = highlightedLaneGroups.get(laneKey) ?? [];
       bucket.push(edge.id);
-      laneGroups.set(laneKey, bucket);
+      highlightedLaneGroups.set(laneKey, bucket);
     }
     const laneMetaByEdge = new Map<number, { idx: number; total: number }>();
-    for (const ids of laneGroups.values()) {
+    for (const ids of highlightedLaneGroups.values()) {
       ids.forEach((eid, idx) => {
         laneMetaByEdge.set(eid, { idx, total: ids.length });
       });
     }
 
-    return visibleEdges.map((edge) => {
+    const allowLabels = activeHighlight.highlightedEdgeIds.size <= 10;
+
+    // Pass 1: compute obstacle-free route for every visible edge
+    const routedItems = visibleEdges.map((edge) => {
       const srcPos = layout.positions.get(edge.source_entity_id);
       const tgtPos = layout.positions.get(edge.target_entity_id);
-
+      const isHighlighted = activeHighlight.highlightedEdgeIds.has(edge.id);
       const laneMeta = laneMetaByEdge.get(edge.id) ?? { idx: 0, total: 1 };
+
       const smartRoute =
         srcPos && tgtPos
           ? computeSmartEdgeRoute({
@@ -364,6 +395,7 @@ export function SupplyChainCanvas({
               bands: layout.bands,
               laneIndex: laneMeta.idx,
               laneCount: laneMeta.total,
+              isHighlighted,
             })
           : {
               sourceHandle: 'bottom-out' as const,
@@ -373,15 +405,44 @@ export function SupplyChainCanvas({
               mode: 'direct-bezier' as const,
             };
 
-      const isHighlighted = highlight.highlightedEdgeIds.has(edge.id);
-      const isDimmed = hasSelection && !isHighlighted;
+      const defaultLabelPoint =
+        smartRoute.labelPoint ??
+        (srcPos && tgtPos
+          ? {
+              x: (srcPos.x + srcPos.width / 2 + tgtPos.x + tgtPos.width / 2) / 2,
+              y: (srcPos.y + srcPos.height / 2 + tgtPos.y + tgtPos.height / 2) / 2,
+            }
+          : null);
+
+      return { edge, isHighlighted, smartRoute, defaultLabelPoint };
+    });
+
+    // Pass 2: resolve any label collisions among currently highlighted edges
+    const activeLabelInputs: LabelAnchorInput[] = [];
+    if (allowLabels) {
+      for (const item of routedItems) {
+        if (item.isHighlighted && item.edge.edge_label && item.defaultLabelPoint) {
+          activeLabelInputs.push({
+            id: item.edge.id,
+            x: item.defaultLabelPoint.x,
+            y: item.defaultLabelPoint.y,
+            text: item.edge.edge_label,
+          });
+        }
+      }
+    }
+    const resolvedLabels = resolveEdgeLabelCollisions(activeLabelInputs);
+
+    return routedItems.map(({ edge, isHighlighted, smartRoute, defaultLabelPoint }) => {
+      const isDimmed = hasFocus && !isHighlighted;
 
       const groupMeta = pairIndices.get(edge.id);
       let curveOffset = 0;
-      if (groupMeta && groupMeta.total > 1) {
-        curveOffset = (groupMeta.idx - (groupMeta.total - 1) / 2) * 32;
+      if (isHighlighted && groupMeta && groupMeta.total > 1) {
+        curveOffset = (groupMeta.idx - (groupMeta.total - 1) / 2) * 24;
       }
 
+      const showArrow = isHighlighted || (!hasFocus && edge.strength === 'CORE');
       const markerColor = isHighlighted
         ? edge.relation_type === 'EQUITY'
           ? '#D97706'
@@ -390,9 +451,7 @@ export function SupplyChainCanvas({
             : edge.relation_type === 'ECOSYSTEM'
               ? '#0D9488'
               : '#2563EB'
-        : edge.strength === 'CORE'
-          ? '#64748B'
-          : '#94A3B8';
+        : '#94A3B8';
 
       return {
         id: `edge-${edge.id}`,
@@ -401,28 +460,31 @@ export function SupplyChainCanvas({
         sourceHandle: smartRoute.sourceHandle,
         targetHandle: smartRoute.targetHandle,
         type: 'supplyChain',
-        // Highlighted penetration paths rise cleanly above all cards (zIndex 40);
-        // idle edges travel along open gutters/highways at zIndex 14 so borders never clip them.
-        zIndex: isHighlighted ? 40 : isDimmed ? 4 : 14,
-        markerEnd: {
-          type: MarkerType.ArrowClosed,
-          width: isHighlighted ? 15 : 13,
-          height: isHighlighted ? 15 : 13,
-          color: markerColor,
-        },
+        // Highlighted paths rise cleanly above all cards (zIndex 40);
+        // idle bundled trunks sit at zIndex 14 along open gutters/highways.
+        zIndex: isHighlighted ? 40 : isDimmed ? 3 : edge.strength === 'CORE' ? 14 : 6,
+        markerEnd: showArrow
+          ? {
+              type: MarkerType.ArrowClosed,
+              width: isHighlighted ? 15 : 12,
+              height: isHighlighted ? 15 : 12,
+              color: markerColor,
+            }
+          : undefined,
         data: {
           relationType: edge.relation_type,
           edgeLabel: edge.edge_label,
           strength: edge.strength,
           isHighlighted,
           isDimmed,
+          allowLabel: allowLabels,
           curveOffset,
           waypoints: smartRoute.waypoints,
-          labelPoint: smartRoute.labelPoint,
+          labelPoint: resolvedLabels.get(edge.id) ?? defaultLabelPoint,
         },
       };
     });
-  }, [edges, layout, highlight, hasSelection]);
+  }, [edges, layout, activeHighlight, hasFocus]);
 
   // Fit full 3-band widescreen poster on initial load or explicit reset
   useEffect(() => {
@@ -507,11 +569,29 @@ export function SupplyChainCanvas({
       if (!node.id.startsWith('entity-')) return;
       const eid = Number(node.id.replace('entity-', ''));
       if (!Number.isNaN(eid)) {
+        setHoveredEntityId(null);
         onSelectEntity(eid);
       }
     },
     [onSelectEntity],
   );
+
+  const handleNodeMouseEnter = useCallback(
+    (_event: React.MouseEvent, node: Node) => {
+      if (selectedEntityId !== null || !node.id.startsWith('entity-')) return;
+      const eid = Number(node.id.replace('entity-', ''));
+      if (!Number.isNaN(eid) && eid !== coreAnchorId) {
+        setHoveredEntityId(eid);
+      }
+    },
+    [selectedEntityId, coreAnchorId],
+  );
+
+  const handleNodeMouseLeave = useCallback(() => {
+    if (selectedEntityId === null) {
+      setHoveredEntityId(null);
+    }
+  }, [selectedEntityId]);
 
   return (
     <div ref={containerRef} className="relative h-full w-full bg-canvas">
@@ -521,7 +601,12 @@ export function SupplyChainCanvas({
         nodeTypes={NODE_TYPES}
         edgeTypes={EDGE_TYPES}
         onNodeClick={handleNodeClick}
-        onPaneClick={() => onSelectEntity(null)}
+        onNodeMouseEnter={handleNodeMouseEnter}
+        onNodeMouseLeave={handleNodeMouseLeave}
+        onPaneClick={() => {
+          setHoveredEntityId(null);
+          onSelectEntity(null);
+        }}
         minZoom={0.42}
         maxZoom={1.75}
         fitView

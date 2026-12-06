@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildSmoothCorridorPath, computeSmartEdgeRoute } from './edgeRouting';
+import {
+  buildSmoothCorridorPath,
+  computeSmartEdgeRoute,
+  resolveEdgeLabelCollisions,
+} from './edgeRouting';
 import type { BandBox, PositionedEntity, SegmentBox } from './graphLayout';
 
 function segmentIntersectsRect(
@@ -141,5 +145,19 @@ describe('edgeRouting obstacle avoidance', () => {
     expect(route.mode).toBe('direct-bezier');
     expect(route.sourceHandle).toBe('right-out');
     expect(route.targetHandle).toBe('left-in');
+  });
+
+  it('separates colliding edge labels vertically so highlighted pills never overlap', () => {
+    const resolved = resolveEdgeLabelCollisions([
+      { id: 1, x: 400, y: 360, text: '高速背板连接器' },
+      { id: 2, x: 404, y: 362, text: '哈勃持股 2.95%' },
+      { id: 3, x: 402, y: 361, text: '铜缆高速互连' },
+    ]);
+    const p1 = resolved.get(1)!;
+    const p2 = resolved.get(2)!;
+    const p3 = resolved.get(3)!;
+    expect(Math.abs(p1.y - p2.y)).toBeGreaterThanOrEqual(28);
+    expect(Math.abs(p2.y - p3.y)).toBeGreaterThanOrEqual(28);
+    expect(Math.abs(p1.y - p3.y)).toBeGreaterThanOrEqual(28);
   });
 });

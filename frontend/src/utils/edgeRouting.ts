@@ -100,9 +100,21 @@ export function computeSmartEdgeRoute(params: {
   bands: BandBox[];
   laneIndex?: number;
   laneCount?: number;
+  isHighlighted?: boolean;
 }): SmartEdgeRoute {
-  const { srcPos, tgtPos, positions, segments, bands, laneIndex = 0, laneCount = 1 } = params;
-  const laneDelta = laneCount > 1 ? (laneIndex - (laneCount - 1) / 2) * 10 : 0;
+  const {
+    srcPos,
+    tgtPos,
+    positions,
+    segments,
+    bands,
+    laneIndex = 0,
+    laneCount = 1,
+    isHighlighted = false,
+  } = params;
+  // Bundle idle edges cleanly onto shared subway-style bus tracks;
+  // fan out only when highlighted so active penetration paths stay individually legible.
+  const laneDelta = isHighlighted && laneCount > 1 ? (laneIndex - (laneCount - 1) / 2) * 14 : 0;
 
   const srcCx = srcPos.x + srcPos.width / 2;
   const srcCy = srcPos.y + srcPos.height / 2;
@@ -369,4 +381,74 @@ export function buildSmoothCorridorPath(
   const last = pts[pts.length - 1];
   cmds.push(`L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`);
   return cmds.join(' ');
+}
+
+export interface LabelAnchorInput {
+  id: number;
+  x: number;
+  y: number;
+  text: string;
+}
+
+/**
+ * Resolve pairwise bounding-box overlaps among active edge labels so parallel
+ * or converging highlighted paths never stack pills on top of each other.
+ */
+export function resolveEdgeLabelCollisions(
+  labels: LabelAnchorInput[],
+): Map<number, RoutePoint> {
+  const result = new Map<number, RoutePoint>();
+  if (labels.length === 0) return result;
+
+  interface BoxItem {
+    id: number;
+    x: number;
+    y: number;
+    halfW: number;
+    halfH: number;
+  }
+
+  const boxes: BoxItem[] = labels.map((l) => ({
+    id: l.id,
+    x: l.x,
+    y: l.y,
+    halfW: Math.max(36, (l.text.length * 13 + 24) / 2),
+    halfH: 15,
+  }));
+
+  // Deterministic order: left-to-right, top-to-bottom
+  boxes.sort((a, b) => a.x - b.x || a.y - b.y || a.id - b.id);
+
+  const PAD_X = 8;
+  const PAD_Y = 6;
+  const STEP_Y = 32;
+
+  for (let iter = 0; iter < 6; iter++) {
+    let moved = false;
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i];
+        const b = boxes[j];
+        const overlapX = a.halfW + b.halfW + PAD_X - Math.abs(a.x - b.x);
+        const overlapY = a.halfH + b.halfH + PAD_Y - Math.abs(a.y - b.y);
+        if (overlapX > 0 && overlapY > 0) {
+          const push = Math.max(overlapY / 2 + 2, STEP_Y / 2);
+          if (a.y <= b.y) {
+            a.y -= push;
+            b.y += push;
+          } else {
+            a.y += push;
+            b.y -= push;
+          }
+          moved = true;
+        }
+      }
+    }
+    if (!moved) break;
+  }
+
+  for (const box of boxes) {
+    result.set(box.id, { x: box.x, y: box.y });
+  }
+  return result;
 }
