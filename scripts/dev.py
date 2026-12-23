@@ -30,7 +30,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 BACKEND_DIR = REPO_ROOT / "backend"
 FRONTEND_DIR = REPO_ROOT / "frontend"
 VENV_PYTHON = BACKEND_DIR / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-VENV_UVICORN = BACKEND_DIR / ".venv" / ("Scripts/uvicorn.exe" if os.name == "nt" else "bin/uvicorn")
 DB_PATH = BACKEND_DIR / "data" / "investment.db"
 
 
@@ -268,10 +267,10 @@ def main(raw_argv: list[str] | None = None) -> int:
     print("  SectorVein · 产业链投研图谱工作台 (Dev Launcher)", flush=True)
     print("==========================================================", flush=True)
 
-    if not VENV_PYTHON.exists() or not VENV_UVICORN.exists():
+    if not VENV_PYTHON.exists():
         print(
             f"[Error] Backend virtualenv not found at {BACKEND_DIR / '.venv'}. "
-            "Please create it and run: pip install -r backend/requirements.txt",
+            "Please create it and run: python -m pip install -r backend/requirements.txt",
             file=sys.stderr,
             flush=True,
         )
@@ -377,7 +376,9 @@ def main(raw_argv: list[str] | None = None) -> int:
 
         backend_proc = subprocess.Popen(
             [
-                str(VENV_UVICORN),
+                str(VENV_PYTHON),
+                "-m",
+                "uvicorn",
                 "app.main:app",
                 "--host",
                 "127.0.0.1",
