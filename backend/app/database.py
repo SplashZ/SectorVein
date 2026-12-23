@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Generator
-import os
 from pathlib import Path
 
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+
+from .config import database_url_override
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_DB_PATH = BASE_DIR / "data" / "investment.db"
@@ -18,7 +19,7 @@ class Base(DeclarativeBase):
 
 
 def get_database_url() -> str:
-    env_url = os.getenv("DATABASE_URL")
+    env_url = database_url_override()
     if env_url:
         return env_url
     DEFAULT_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -65,6 +66,27 @@ def _run_lightweight_migrations(target_engine) -> None:
                     "UPDATE themes SET external_code = '0018' "
                     "WHERE slug = 'huawei-ascend' AND (external_code IS NULL OR external_code = '')"
                 )
+            )
+
+        ms_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(market_snapshots)")).fetchall()}
+        if ms_cols:
+            ms_migrations = [
+                ("turnover_rate", "ALTER TABLE market_snapshots ADD COLUMN turnover_rate FLOAT"),
+                ("amount", "ALTER TABLE market_snapshots ADD COLUMN amount FLOAT"),
+                ("circ_mv", "ALTER TABLE market_snapshots ADD COLUMN circ_mv FLOAT"),
+                ("main_net_inflow", "ALTER TABLE market_snapshots ADD COLUMN main_net_inflow FLOAT"),
+                ("provider_timestamp", "ALTER TABLE market_snapshots ADD COLUMN provider_timestamp VARCHAR(40)"),
+                ("is_stale", "ALTER TABLE market_snapshots ADD COLUMN is_stale BOOLEAN NOT NULL DEFAULT 0"),
+                ("fallback_from", "ALTER TABLE market_snapshots ADD COLUMN fallback_from VARCHAR(40)"),
+            ]
+            for col_name, ddl in ms_migrations:
+                if col_name not in ms_cols:
+                    conn.execute(text(ddl))
+
+        te_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(theme_entities)")).fetchall()}
+        if te_cols and "manual_fields_json" not in te_cols:
+            conn.execute(
+                text("ALTER TABLE theme_entities ADD COLUMN manual_fields_json TEXT NOT NULL DEFAULT '[]'")
             )
 
 

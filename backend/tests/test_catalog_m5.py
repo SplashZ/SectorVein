@@ -243,3 +243,180 @@ def test_legacy_sqlite_themes_table_auto_migration(tmp_path):
             text("SELECT source_type, external_code FROM themes WHERE slug = 'huawei-ascend'")
         ).fetchone()
         assert row == ("CURATED", "0018")
+
+
+def test_concept_board_fallback_discovery_and_generation():
+    """When primary chain library misses an emerging concept (e.g. DeepSeek概念),
+    preflight retries suffix-stripped stem and gracefully falls back to concept board constituents."""
+    from app.services import board_fallback
+
+    reset_rate_limiter_for_tests()
+    _eng, Session = _make_memory_session()
+    with Session() as db:
+        primary_calls: list[str] = []
+
+        def _empty_primary(q: str) -> list[dict]:
+            primary_calls.append(q)
+            return []
+
+        fb_fn = lambda q: board_fallback.search_em_board_candidates(
+            q,
+            normalize_fn=normalize_sector_query,
+            broad_filter_fn=lambda name: "昨日" in name,
+            dc_searcher=lambda variants: (
+                [{"code": "BK1188", "name": "DeepSeek概念", "stock_count": 268}]
+                if "DeepSeek概念" in variants
+                else []
+            ),
+        )
+
+        pf = preflight_sector(
+            db,
+            query="DeepSeek概念",
+            force_remote=True,
+            remote_searcher=_empty_primary,
+            fallback_searcher=fb_fn,
+        )
+        # Confirmed suffix-stripped retry happened before fallback
+        assert primary_calls == ["DeepSeek概念", "DeepSeek"]
+        assert pf.decision == "CANDIDATES"
+        assert len(pf.candidates) == 1
+        cand = pf.candidates[0]
+        assert cand.code == "em:BK1188"
+        assert cand.name == "DeepSeek概念"
+        assert cand.stock_count == 268
+        assert cand.is_large is True
+        assert cand.recommended_limit == 60
+
+        # Build chain payload covering all 6 accuracy anti-traps (chip industry, equity vs operating subsidiary,
+        # internal-only ELASTIC vs commercial B2B internal-mention, 内部服务器 non-server, multi-date extraction)
+        mock_cons = [
+            {
+                "SECURITY_CODE": "688041",
+                "SECURITY_NAME_ABBR": "海光信息",
+                "EM2016": "电子设备-半导体-集成电路",
+                "SELECTED_BOARD_REASON": "2026年4月21日回复称，与DeepSeek等365款主流大模型完成全面适配与联合精调。",
+                "f6": 4.0e9,
+                "f20": 420e9,
+            },
+            {
+                "SECURITY_CODE": "301666",
+                "SECURITY_NAME_ABBR": "大普微",
+                "EM2016": "信息技术-计算机硬件-专用计算机设备",
+                "SELECTED_BOARD_REASON": "2026年3月26日招股说明书披露，下游客户包括Deepseek等AI企业。",
+                "f6": 0.8e9,
+                "f20": 113e9,
+            },
+            {
+                "SECURITY_CODE": "000938",
+                "SECURITY_NAME_ABBR": "紫光股份",
+                "EM2016": "信息技术-计算机软件-其他软件服务",
+                "SELECTED_BOARD_REASON": "2026年4月29日回复称，公司控股子公司新华三与DeepSeek在大模型及一体机部署领域保持深度合作。",
+                "f6": 1.4e9,
+                "f20": 66e9,
+            },
+            {
+                "SECURITY_CODE": "002432",
+                "SECURITY_NAME_ABBR": "九安医疗",
+                "EM2016": "医药生物-医疗器械-医疗器械",
+                "SELECTED_BOARD_REASON": "2026年7月17日公告显示，通过天津拾象投资合伙企业（有限合伙），间接投资于杭州深度求索。",
+                "f6": 4.1e9,
+                "f20": 32e9,
+            },
+            {
+                "SECURITY_CODE": "600176",
+                "SECURITY_NAME_ABBR": "中国巨石",
+                "EM2016": "基础化工-合成纤维及树脂-玻纤",
+                "SELECTED_BOARD_REASON": "2025年3月24日回复称，公司已在内部部署了DeepSeek，主要用于程序开发等辅助办公，提升工作效率。",
+                "f6": 1.8e9,
+                "f20": 105e9,
+            },
+            {
+                "SECURITY_CODE": "600571",
+                "SECURITY_NAME_ABBR": "信雅达",
+                "EM2016": "信息技术-计算机软件-行业应用软件",
+                "SELECTED_BOARD_REASON": "2025年3月17日回复称，公司内部已部署了DeepSeek，可为金融行业客户带来低成本智能体开发方案。",
+                "f6": 0.7e9,
+                "f20": 5e9,
+            },
+            {
+                "SECURITY_CODE": "002139",
+                "SECURITY_NAME_ABBR": "拓邦股份",
+                "EM2016": "电子设备-电子设备制造-电子设备制造",
+                "SELECTED_BOARD_REASON": "2025年4月10日回复称，公司T-Smart IOT物联网平台已接入DeepSeek并在内部服务器部署，为产品接入做准备。",
+                "f6": 1.5e9,
+                "f20": 15e9,
+            },
+            {
+                "SECURITY_CODE": "603019",
+                "SECURITY_NAME_ABBR": "中科曙光",
+                "EM2016": "信息技术-计算机硬件-专用计算机设备",
+                "SELECTED_BOARD_REASON": "2023年三季报显示,海光信息为公司联营企业,持股比例为27.96%。根据2025年2月2日官微,海光DCU完成DeepSeek适配。",
+                "f6": 1.3e9,
+                "f20": 114e9,
+            },
+            {
+                "SECURITY_CODE": "002433",
+                "SECURITY_NAME_ABBR": "*ST伪股",
+                "EM2016": "医药生物-医疗器械-医疗器械",
+                "SELECTED_BOARD_REASON": "测试ST剔除",
+                "f6": 1.0e9,
+                "f20": 5e9,
+            },
+        ]
+        payload = board_fallback.fetch_em_board_as_chain_payload(
+            "em:BK1188",
+            "DeepSeek概念",
+            top=60,
+            exclude_fake=True,
+            constituent_fetcher=lambda _bk, _lim: mock_cons,
+            quote_fetcher=lambda _codes: {},
+            industry_fetcher=lambda _codes: {},
+        )
+
+        # Verify multi-date extraction picks latest valid date (2025-02-02 > 2023-10-31)
+        src_t, dt, cred = board_fallback.parse_disclosure_metadata(mock_cons[7]["SELECTED_BOARD_REASON"])
+        assert src_t == "ANNOUNCEMENT" and dt == "2025-02-02" and cred == "CONFIRMED"
+
+        gen = generate_theme_from_candidate(
+            db,
+            code="em:BK1188",
+            name="DeepSeek概念",
+            max_stocks=60,
+            sync_market=False,
+            chain_fetcher=lambda _code, **kwargs: payload,
+        )
+        assert gen.theme.name == "DeepSeek概念"
+        assert gen.theme.external_code == "em:BK1188"
+        assert gen.imported_count == 8  # *ST filtered out
+        assert "概念成分" in gen.theme.description
+        assert "九安医疗" not in gen.theme.core_leaders  # Equity LP investor must NOT steal core leader slot
+        assert "中国巨石" not in gen.theme.core_leaders  # Internal office user must NOT steal core leader slot
+
+        from app.models import ResearchEvidence, ThemeEntity, ThemeLayer
+
+        te_rows = {
+            e.stock_code: (tl.code, te.sub_segment, te.status_tier, te.relation_tier, e.industry, ev.source_type, ev.published_date)
+            for te, e, tl, ev in db.execute(
+                select(ThemeEntity, Entity, ThemeLayer, ResearchEvidence)
+                .join(Entity, Entity.id == ThemeEntity.entity_id)
+                .join(ThemeLayer, ThemeLayer.id == ThemeEntity.layer_id)
+                .join(ResearchEvidence, ResearchEvidence.theme_entity_id == ThemeEntity.id)
+                .where(ThemeEntity.theme_id == gen.theme.id, Entity.entity_type == "A_SHARE")
+            ).all()
+        }
+        # 1. Chip & direct SSD leaders cleanly in upstream + real industry
+        assert te_rows["688041"][0] == "upstream" and te_rows["688041"][1] == "芯片与算力硬件"
+        assert te_rows["688041"][4] == "半导体·集成电路"
+        assert te_rows["301666"][0] == "upstream" and te_rows["301666"][3] == "DIRECT"
+        assert te_rows["301666"][5] == "ANNOUNCEMENT" and te_rows["301666"][6] == "2026-03-26"
+        # 2. Operating subsidiary (控股子公司新华三) NOT falsely tagged EQUITY
+        assert te_rows["000938"][3] == "DIRECT"
+        # 3. Pure LP investor (九安医疗) accurately tagged EQUITY
+        assert te_rows["002432"][3] == "EQUITY" and te_rows["002432"][1] == "股权与资本关联"
+        # 4. Internal-only office user (中国巨石) downgraded to ELASTIC; B2B commercial 信雅达 kept in 金融与政务应用
+        assert te_rows["600176"][1] == "企业内部部署" and te_rows["600176"][2] == "ELASTIC"
+        assert te_rows["600571"][1] == "金融与政务应用" and te_rows["600571"][2] != "ELASTIC"
+        # 5. 拓邦股份 ("内部服务器" + IoT平台) NOT misclassified into 服务器与一体机
+        assert te_rows["002139"][1] != "服务器与一体机"
+

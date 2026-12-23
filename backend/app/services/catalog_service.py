@@ -7,7 +7,6 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import logging
-import os
 import re
 import threading
 import time
@@ -16,7 +15,7 @@ from typing import Any, Callable
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..config import cn_data_network_context
+from ..config import cn_data_network_context, is_pytest_running
 from ..database import SessionLocal
 from ..models import (
     CatalogMeta,
@@ -26,6 +25,7 @@ from ..models import (
     SectorCatalog,
     SectorSearchCache,
     SuppliedProduct,
+    SyncLog,
     Theme,
     ThemeEntity,
     ThemeLayer,
@@ -41,6 +41,12 @@ from ..schemas import (
     ThemeGenerateOut,
     ThemeSummaryOut,
 )
+from .board_fallback import (
+    fetch_em_board_as_chain_payload,
+    is_em_board_code,
+    search_em_board_candidates,
+)
+from .data_providers import MarketQuoteRecord, clean_float
 from .jys_adapter import (
     ParsedJysCandidate,
     fetch_jys_by_code,
@@ -139,6 +145,79 @@ _CHITCHAT_PATTERNS = (
     "电影",
 )
 _QUESTION_ENDING_RE = re.compile(r"[吗呢吧呀啊嘛？?]$")
+
+# Broad / style / regional / technical pseudo-boards excluded from sector_catalog
+# (borrowed & tuned from daily_stock_analysis/data_provider/board_rankings.py)
+_BROAD_BOARD_KEYWORDS: tuple[str, ...] = (
+    "融资融券",
+    "深股通",
+    "沪股通",
+    "陆股通",
+    "转融券",
+    "昨日",
+    "连板",
+    "涨停",
+    "跌停",
+    "机构重仓",
+    "社保重仓",
+    "基金重仓",
+    "富时罗素",
+    "富时概念",
+    "MSCI",
+    "标普",
+    "标准普尔",
+    "深成500",
+    "沪深300",
+    "HS300_",
+    "中证500",
+    "中证1000",
+    "上证50",
+    "上证180",
+    "深证100",
+    "创业板综",
+    "证金",
+    "QFII",
+    "预增",
+    "预盈",
+    "预亏",
+    "亏损",
+    "ST板块",
+    "低价股",
+    "高价股",
+    "百元股",
+    "破净",
+    "破发",
+    "破增发",
+    "小盘股",
+    "中盘股",
+    "微盘股",
+    "次新股",
+    "超跌",
+    "趋势股",
+    "高股息",
+    "广东板块",
+    "江苏板块",
+    "浙江板块",
+    "上海板块",
+    "北京板块",
+    "深圳特区",
+    "雄安",
+    "央国企",
+    "国企改革",
+    "专精特新",
+    "北交所概念",
+    "其他",
+    "Ⅱ",
+    "Ⅲ",
+)
+
+
+def is_broad_hotspot_board(name: str) -> bool:
+    """Return True for non-supply-chain broad/style/regional boards that pollute catalog search."""
+    cleaned = (name or "").strip()
+    if not cleaned:
+        return True
+    return any(kw in cleaned for kw in _BROAD_BOARD_KEYWORDS)
 
 
 class GenerationInProgressError(RuntimeError):
@@ -393,7 +472,7 @@ def _upsert_catalog_entry(
         existing.external_code = external_code
     if stock_count is not None:
         existing.stock_count = stock_count
-    if status == "AVAILABLE" and existing.external_code:
+    if status == "AVAILABLE":
         existing.status = "AVAILABLE"
     elif status == "UNSUPPORTED" and not existing.external_code:
         existing.status = "UNSUPPORTED"
@@ -444,11 +523,23 @@ def refresh_sector_catalog(
                 item.is_hot = False
                 item.hot_rank = None
 
+        existing_theme_norms = {normalize_sector_query(t.name) for t in db.scalars(select(Theme)).all()}
+
+        # Prune previously stored broad/style pseudo-boards unless already linked to a generated Theme
+        for existing_row in db.scalars(select(SectorCatalog)).all():
+            if is_broad_hotspot_board(existing_row.name) and existing_row.normalized_name not in existing_theme_norms:
+                db.delete(existing_row)
+        db.flush()
+
         for b_name, b_cat in boards:
+            if is_broad_hotspot_board(b_name) and normalize_sector_query(b_name) not in existing_theme_norms:
+                continue
             _upsert_catalog_entry(db, name=b_name, category=b_cat)
 
         rank_cursor = 1
         for h in hot_list:
+            if is_broad_hotspot_board(h["name"]) and normalize_sector_query(h["name"]) not in existing_theme_norms:
+                continue
             _upsert_catalog_entry(
                 db,
                 name=h["name"],
@@ -461,6 +552,8 @@ def refresh_sector_catalog(
             )
             rank_cursor += 1
         for f in forward_list:
+            if is_broad_hotspot_board(f["name"]) and normalize_sector_query(f["name"]) not in existing_theme_norms:
+                continue
             _upsert_catalog_entry(
                 db,
                 name=f["name"],
@@ -521,7 +614,7 @@ def _get_catalog_last_refreshed(db: Session) -> datetime | None:
 
 def ensure_catalog_fresh_async() -> None:
     """Kick off non-blocking background refresh on app startup if catalog is empty or > 7 days old."""
-    if os.getenv("PYTEST_CURRENT_TEST"):
+    if is_pytest_running():
         return
 
     def _worker() -> None:
@@ -642,6 +735,7 @@ def preflight_sector(
     catalog_id: int | None = None,
     force_remote: bool = False,
     remote_searcher: Callable[[str], list[dict[str, Any]]] | None = None,
+    fallback_searcher: Callable[[str], list[dict[str, Any]]] | None = None,
 ) -> PreflightResponseOut:
     """3-layer anti-abuse preflight before any heavy theme creation."""
     catalog_row: SectorCatalog | None = db.get(SectorCatalog, catalog_id) if catalog_id else None
@@ -748,20 +842,49 @@ def preflight_sector(
         )
 
     searcher = remote_searcher or search_jys_candidates
+    stripped_query = _SUFFIX_RE.sub("", effective_query.strip()).strip()
+    found: list[dict[str, Any]] = []
+    primary_exc: Exception | None = None
     try:
         found = searcher(effective_query.strip())
-    except TimeoutError as exc:
+        if not found and stripped_query and stripped_query != effective_query.strip() and len(stripped_query) >= MIN_QUERY_LEN:
+            found = searcher(stripped_query)
+    except Exception as exc:  # noqa: BLE001
+        primary_exc = exc
+        logger.warning("Primary chain preflight search failed for %r: %s", effective_query, exc)
+
+    # Dual-source fallback: when primary chain library doesn't index an emerging concept (e.g. DeepSeek概念),
+    # fall back to standard concept/industry board discovery so users can still build a real constituent graph.
+    fallback_exc: Exception | None = None
+    if not found:
+        fb = fallback_searcher
+        if fb is None and remote_searcher is None:
+            fb = lambda q: search_em_board_candidates(
+                q,
+                normalize_fn=normalize_sector_query,
+                broad_filter_fn=is_broad_hotspot_board,
+                min_stocks=MIN_VALID_A_SHARES,
+            )
+        if fb is not None:
+            try:
+                found = fb(effective_query.strip())
+            except Exception as fb_exc:  # noqa: BLE001
+                fallback_exc = fb_exc
+                logger.warning("Fallback board search failed for %r: %s", effective_query, fb_exc)
+
+    # Do NOT poison the 10-minute negative cache or mark UNSUPPORTED on transient network/proxy failures
+    if not found and (primary_exc is not None or fallback_exc is not None):
+        err_obj = primary_exc or fallback_exc
+        if isinstance(err_obj, TimeoutError):
+            return PreflightResponseOut(
+                decision="REJECTED",
+                normalized_query=normalized,
+                reason=str(err_obj),
+            )
         return PreflightResponseOut(
             decision="REJECTED",
             normalized_query=normalized,
-            reason=str(exc),
-        )
-    except Exception as exc:
-        logger.warning("Remote sector preflight search failed for %r: %s", effective_query, exc)
-        return PreflightResponseOut(
-            decision="REJECTED",
-            normalized_query=normalized,
-            reason=f"联网检索暂时不可用：{exc}",
+            reason="联网检索暂时受网络波动影响，请稍后重试",
         )
 
     expires_at = now + timedelta(minutes=SEARCH_CACHE_TTL_MINUTES)
@@ -839,14 +962,27 @@ def _make_theme_slug(code: str, name: str, db: Session) -> str:
 
 
 def _assign_smart_status_tiers(candidates: list[ParsedJysCandidate]) -> dict[str, str]:
-    """Assign CORE_LEADER / KEY_PLAYER / ELASTIC heuristically so '仅看核心' works on auto themes."""
+    """Assign CORE_LEADER / KEY_PLAYER / ELASTIC using relevance weight, market cap & liquidity."""
     a_shares = [c for c in candidates if c.entity_type == "A_SHARE" and c.stock_code]
     by_seg: dict[str, list[ParsedJysCandidate]] = {}
     for c in a_shares:
         by_seg.setdefault(c.sub_segment, []).append(c)
 
-    # Sort segments largest first so major segments get leaders first
-    seg_items = sorted(by_seg.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+    def _leader_score(item: ParsedJysCandidate) -> float:
+        mv_pts = min((item.total_mv_yi or 0.0) / 80.0, 32.0)
+        to_pts = min(item.turnover_yi or 0.0, 40.0) * 0.55
+        return item.relevance_weight * 1.15 + mv_pts + to_pts
+
+    # Prioritize high-relevance core supply-chain segments before equity/internal segments
+    seg_items = sorted(
+        by_seg.items(),
+        key=lambda kv: (
+            1 if all(x.force_elastic or x.relation_tier == "EQUITY" for x in kv[1]) else 0,
+            -max((x.relevance_weight for x in kv[1]), default=50),
+            -len(kv[1]),
+            kv[0],
+        ),
+    )
     max_leaders = max(3, min(10, max(1, round(len(a_shares) * 0.16))))
     tiers: dict[str, str] = {}
     leaders_assigned = 0
@@ -855,34 +991,130 @@ def _assign_smart_status_tiers(candidates: list[ParsedJysCandidate]) -> dict[str
         ranked = sorted(
             group,
             key=lambda item: (
-                0 if item.credibility != "UNVERIFIED" else 1,
-                -(item.turnover_yi if item.turnover_yi is not None else -1.0),
+                1 if (item.force_elastic or item.credibility == "UNVERIFIED" or item.exaggerated_count > 0) else 0,
+                -_leader_score(item),
                 -len(item.jys_logic or ""),
                 item.stock_code or "",
             ),
         )
         for idx, item in enumerate(ranked):
             assert item.stock_code is not None
-            if item.credibility == "UNVERIFIED" or item.exaggerated_count > 0:
+            if item.force_elastic or item.credibility == "UNVERIFIED" or item.exaggerated_count > 0:
                 tiers[item.stock_code] = "ELASTIC"
-            elif idx == 0 and leaders_assigned < max_leaders and (len(group) >= 2 or len(seg_items) <= 4):
+            elif (
+                idx == 0
+                and leaders_assigned < max_leaders
+                and item.relation_tier != "EQUITY"
+                and (len(group) >= 2 or len(seg_items) <= 4)
+            ):
                 tiers[item.stock_code] = "CORE_LEADER"
                 leaders_assigned += 1
             else:
                 tiers[item.stock_code] = "KEY_PLAYER"
 
-    # Guarantee at least 1 CORE_LEADER if there are verified/high stocks
+    # Guarantee at least 1 CORE_LEADER if there are non-elastic verified/high stocks
     if leaders_assigned == 0 and a_shares:
         best = sorted(
             a_shares,
             key=lambda item: (
-                0 if item.credibility != "UNVERIFIED" else 1,
-                -(item.turnover_yi if item.turnover_yi is not None else -1.0),
+                1 if (item.force_elastic or item.credibility == "UNVERIFIED") else 0,
+                -_leader_score(item),
             ),
         )[0]
-        if best.stock_code:
+        if best.stock_code and not best.force_elastic:
             tiers[best.stock_code] = "CORE_LEADER"
     return tiers
+
+
+def _persist_prefetched_market_quotes(
+    db: Session,
+    prefetched: dict[str, MarketQuoteRecord],
+    code_to_entity: dict[str, Entity],
+) -> tuple[str, str]:
+    """Persist freshly fetched Tencent quotes from concept fallback directly into MarketSnapshot + SyncLog."""
+    started_at = _utcnow()
+    total = len(code_to_entity)
+    success = 0
+    failed: list[str] = []
+
+    for code, ent in code_to_entity.items():
+        rec = prefetched.get(code)
+        if rec is None:
+            failed.append(code)
+            continue
+        close_price = clean_float(rec.close_price, allow_negative=False, allow_zero=False, round_digits=2)
+        pct_chg = clean_float(rec.pct_chg, allow_negative=True, round_digits=2)
+        total_mv = clean_float(rec.total_mv, allow_negative=False, allow_zero=False, round_digits=2)
+        pe_ttm = clean_float(rec.pe_ttm, allow_negative=False, allow_zero=False, round_digits=2)
+        pb = clean_float(rec.pb, allow_negative=False, allow_zero=False, round_digits=2)
+        turnover_rate = clean_float(rec.turnover_rate, allow_negative=False, allow_zero=True, round_digits=2)
+        amount = clean_float(rec.amount, allow_negative=False, allow_zero=True, round_digits=2)
+        circ_mv = clean_float(rec.circ_mv, allow_negative=False, allow_zero=False, round_digits=2)
+
+        existing = db.scalar(
+            select(MarketSnapshot).where(
+                MarketSnapshot.entity_id == ent.id,
+                MarketSnapshot.trade_date == rec.trade_date,
+            )
+        )
+        if existing is not None:
+            existing.close_price = close_price
+            existing.pct_chg = pct_chg
+            if total_mv is not None:
+                existing.total_mv = total_mv
+            existing.pe_ttm = pe_ttm
+            existing.pb = pb
+            if turnover_rate is not None:
+                existing.turnover_rate = turnover_rate
+            if amount is not None:
+                existing.amount = amount
+            if circ_mv is not None:
+                existing.circ_mv = circ_mv
+            existing.provider_timestamp = rec.provider_timestamp
+            existing.is_stale = False
+            existing.data_source = rec.data_source
+            existing.updated_at = _utcnow()
+        else:
+            db.add(
+                MarketSnapshot(
+                    entity_id=ent.id,
+                    trade_date=rec.trade_date,
+                    close_price=close_price,
+                    pct_chg=pct_chg,
+                    total_mv=total_mv,
+                    pe_ttm=pe_ttm,
+                    pb=pb,
+                    turnover_rate=turnover_rate,
+                    amount=amount,
+                    circ_mv=circ_mv,
+                    provider_timestamp=rec.provider_timestamp,
+                    is_stale=False,
+                    data_source=rec.data_source,
+                )
+            )
+        success += 1
+
+    status = "SUCCESS" if success == total else ("PARTIAL" if success > 0 else "FAILED")
+    msg = (
+        f"成功同步 {success}/{total} 家 A 股行情与估值（复用实时腾讯行情）"
+        if status == "SUCCESS"
+        else f"部分同步完成：{success}/{total} 成功，{len(failed)} 家待重试"
+    )
+    db.add(
+        SyncLog(
+            sync_type="MARKET",
+            status=status,
+            total_count=total,
+            success_count=success,
+            failed_items_json=json.dumps(failed, ensure_ascii=False),
+            provider_used="tencent_qt",
+            started_at=started_at,
+            finished_at=_utcnow(),
+            message=msg,
+        )
+    )
+    db.commit()
+    return status, msg
 
 
 def generate_theme_from_candidate(
@@ -909,8 +1141,17 @@ def generate_theme_from_candidate(
         if existing is not None:
             raise ValueError(f"板块「{existing.name}」已存在，请直接进入查看")
 
-        fetcher = chain_fetcher or fetch_jys_by_code
-        payload = fetcher(clean_code, sort_by="turnover", top=max_stocks, exclude_fake=True)
+        if chain_fetcher is not None:
+            payload = chain_fetcher(clean_code, sort_by="turnover", top=max_stocks, exclude_fake=True)
+        elif is_em_board_code(clean_code):
+            payload = fetch_em_board_as_chain_payload(
+                clean_code,
+                clean_name,
+                top=max_stocks,
+                exclude_fake=True,
+            )
+        else:
+            payload = fetch_jys_by_code(clean_code, sort_by="turnover", top=max_stocks, exclude_fake=True)
         parsed = parse_jys_payload(
             payload,
             exclude_fake=True,
@@ -935,11 +1176,20 @@ def generate_theme_from_candidate(
 
         slug = _make_theme_slug(clean_code, clean_name, db)
         top_segs_str = "、".join(seg_names[:4])
+        is_concept_fallback = is_em_board_code(clean_code)
         theme = Theme(
             slug=slug,
             name=clean_name,
-            description=f"{clean_name}产业链投研图谱，覆盖 {len(seg_names)} 个核心细分赛道与 {len(a_shares)} 家相关 A 股标的。",
-            catalyst_summary=f"聚焦{top_segs_str}等核心环节，支持按需补充个股深度壁垒与财报数据。",
+            description=(
+                f"{clean_name}概念成分与行业分层图谱，覆盖 {len(seg_names)} 个核心行业环节与 {len(a_shares)} 家相关 A 股标的。"
+                if is_concept_fallback
+                else f"{clean_name}产业链投研图谱，覆盖 {len(seg_names)} 个核心细分赛道与 {len(a_shares)} 家相关 A 股标的。"
+            ),
+            catalyst_summary=(
+                f"基于概念成分按申万行业智能归类至{top_segs_str}等环节，建议结合公告与研报内联补充深度供应链壁垒。"
+                if is_concept_fallback
+                else f"聚焦{top_segs_str}等核心环节，支持按需补充个股深度壁垒与财报数据。"
+            ),
             source_type="AUTO",
             external_code=clean_code,
         )
@@ -988,6 +1238,7 @@ def generate_theme_from_candidate(
 
         status_tiers = _assign_smart_status_tiers(a_shares)
         created_edges: set[tuple[int, int, str]] = set()
+        code_to_entity: dict[str, Entity] = {}
 
         for cand in a_shares:
             assert cand.stock_code is not None
@@ -997,16 +1248,23 @@ def generate_theme_from_candidate(
                     entity_type="A_SHARE",
                     stock_code=cand.stock_code,
                     name=cand.name,
-                    industry=cand.sub_segment,
+                    industry=cand.industry or cand.sub_segment,
                 )
                 db.add(ent)
                 db.flush()
+            elif cand.industry and not ent.industry:
+                ent.industry = cand.industry
+            code_to_entity[cand.stock_code] = ent
 
             tier = status_tiers.get(cand.stock_code, "KEY_PLAYER")
-            rel_tier = "DIRECT" if cand.layer_code in {"upstream", "midstream"} else "INDIRECT"
+            rel_tier = cand.relation_tier or ("DIRECT" if cand.layer_code in {"upstream", "midstream"} else "INDIRECT")
             moat_tags = [cand.sub_segment]
             if tier == "CORE_LEADER":
                 moat_tags.append("赛道代表标的")
+            elif rel_tier == "EQUITY":
+                moat_tags.append("股权关联")
+            elif cand.force_elastic:
+                moat_tags.append("内部应用探索")
 
             clean_logic = (cand.jys_logic or "").strip()
             barrier_text = (
@@ -1040,24 +1298,32 @@ def generate_theme_from_candidate(
                     description=barrier_text[:280],
                 )
             )
+            ev_source = cand.evidence_source_type or "JYS_CHAIN"
+            ev_date = (
+                cand.evidence_date
+                if is_concept_fallback
+                else (cand.evidence_date or _utcnow().strftime("%Y-%m-%d"))
+            )
             db.add(
                 ResearchEvidence(
                     theme_entity_id=te.id,
-                    source_type="JYS_CHAIN",
+                    source_type=ev_source,
                     title=f"{clean_name}产业链归属：{cand.sub_segment}",
                     url=None,
                     excerpt=barrier_text[:360],
-                    published_date=_utcnow().strftime("%Y-%m-%d"),
+                    published_date=ev_date,
                 )
             )
 
-            # Wire relation to core anchor cleanly by layer flow
-            if cand.layer_code == "downstream":
+            # Wire relation to core anchor cleanly by semantic relation_type & layer flow
+            if cand.relation_type in {"DIRECT_SUPPLY", "INDIRECT_SUPPLY", "EQUITY", "ECOSYSTEM"}:
+                rel_type = cand.relation_type
+            else:
+                rel_type = "ECOSYSTEM" if cand.layer_code == "downstream" else "DIRECT_SUPPLY"
+            if cand.layer_code == "downstream" and rel_type == "ECOSYSTEM":
                 src_id, dst_id = anchor.id, ent.id
-                rel_type = "ECOSYSTEM"
             else:
                 src_id, dst_id = ent.id, anchor.id
-                rel_type = "DIRECT_SUPPLY"
             edge_key = (src_id, dst_id, rel_type)
             if edge_key not in created_edges:
                 created_edges.add(edge_key)
@@ -1082,21 +1348,35 @@ def generate_theme_from_candidate(
         )
         db.commit()
 
-        # Post-create: auto-sync market quotes ONLY for this new theme
+        # Post-create: reuse prefetched live Tencent quotes when available (>=90% coverage),
+        # otherwise auto-sync market quotes ONLY for this new theme
         market_status = "SKIPPED"
         market_msg = "已按配置跳过自动行情同步"
         if sync_market:
-            try:
-                sync_res = sync_market_snapshots(db, theme_slug=theme.slug)
-                market_status = sync_res.status
-                market_msg = sync_res.message
-            except SyncInProgressError as exc:
-                market_status = "DEFERRED"
-                market_msg = f"{exc}；图谱已入库，稍后可手动点击同步行情"
-            except Exception as exc:
-                logger.warning("Auto market sync after theme generation failed: %s", exc)
-                market_status = "FAILED"
-                market_msg = f"图谱已入库，但实时行情同步暂失败：{exc}"
+            prefetched_raw = payload.get("_prefetched_quotes") if isinstance(payload, dict) else None
+            prefetched_valid = (
+                {
+                    k: v
+                    for k, v in prefetched_raw.items()
+                    if k in code_to_entity and isinstance(v, MarketQuoteRecord)
+                }
+                if isinstance(prefetched_raw, dict)
+                else {}
+            )
+            if code_to_entity and len(prefetched_valid) >= max(1, int(len(code_to_entity) * 0.9)):
+                market_status, market_msg = _persist_prefetched_market_quotes(db, prefetched_valid, code_to_entity)
+            else:
+                try:
+                    sync_res = sync_market_snapshots(db, theme_slug=theme.slug)
+                    market_status = sync_res.status
+                    market_msg = sync_res.message
+                except SyncInProgressError as exc:
+                    market_status = "DEFERRED"
+                    market_msg = f"{exc}；图谱已入库，稍后可手动点击同步行情"
+                except Exception as exc:
+                    logger.warning("Auto market sync after theme generation failed: %s", exc)
+                    market_status = "FAILED"
+                    market_msg = f"图谱已入库，但实时行情同步暂失败：{exc}"
 
         return ThemeGenerateOut(
             theme=build_theme_summary(db, theme),

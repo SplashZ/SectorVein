@@ -54,6 +54,13 @@ class MarketSnapshotOut(_Schema):
     total_mv: float | None = None
     pe_ttm: float | None = None
     pb: float | None = None
+    turnover_rate: float | None = None
+    amount: float | None = None
+    circ_mv: float | None = None
+    main_net_inflow: float | None = None
+    provider_timestamp: str | None = None
+    is_stale: bool = False
+    fallback_from: str | None = None
     data_source: str
     updated_at: datetime | None = None
 
@@ -73,6 +80,8 @@ class ResearchEvidenceOut(_Schema):
     url: str | None = None
     excerpt: str
     published_date: str | None = None
+    freshness: Literal["FRESH", "AGING", "STALE", "UNDATED"] = "UNDATED"
+    age_days: int | None = None
 
 
 class FinancialReportOut(_Schema):
@@ -114,6 +123,11 @@ class GraphNodeOut(_Schema):
     jys_exaggerated_count: int = 0
     pos_x: float | None = None
     pos_y: float | None = None
+    risk_badge: Literal["NONE", "PRE_ST_HIGH", "LOCKUP_SOON"] = "NONE"
+    risk_badge_tip: str | None = None
+    pe_percentile_in_segment: float | None = None
+    purity_score: int = 50
+    main_net_inflow_latest: float | None = None
     market: MarketSnapshotOut | None = None
 
 
@@ -165,6 +179,7 @@ class EntityDetailOut(_Schema):
     revenue_exposure: str
     jys_logic: str | None = None
     jys_exaggerated_count: int = 0
+    manual_fields: list[str] = Field(default_factory=list)
     updated_at: datetime | None = None
     market: MarketSnapshotOut | None = None
     products: list[SuppliedProductOut]
@@ -255,6 +270,7 @@ class EntityUpdateIn(BaseModel):
     revenue_exposure: str | None = None
     products: list[SuppliedProductIn] | None = None
     evidences: list[ResearchEvidenceIn] | None = None
+    manual_fields: list[str] | None = None
 
 
 class RelationCreateIn(BaseModel):
@@ -403,3 +419,392 @@ class ThemeDeleteOut(_Schema):
     deleted_slug: str
     removed_orphan_anchors: int = 0
     message: str
+
+
+# ── M6 Async Tasks & Diagnostics Contracts ──────────────────────────────────
+
+
+class AsyncSyncTaskIn(BaseModel):
+    task_type: Literal["MARKET", "FINANCIALS"]
+    theme_slug: str | None = None
+    stock_codes: list[str] | None = None
+
+
+class AsyncTaskOut(_Schema):
+    task_id: str
+    task_type: str
+    theme_slug: str | None = None
+    status: str
+    total_count: int = 0
+    completed_count: int = 0
+    success_count: int = 0
+    failed_items: list[str] = Field(default_factory=list)
+    current_item: str | None = None
+    provider_used: str = ""
+    message: str = ""
+    created_at: datetime | None = None
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class ProviderCircuitStateOut(_Schema):
+    host_key: str
+    state: str
+    consecutive_failures: int
+    retry_after_seconds: float
+    total_success: int
+    total_failure: int
+    last_error: str | None = None
+
+
+class ProviderRunOut(_Schema):
+    host_key: str
+    operation: str
+    success: bool
+    latency_ms: int
+    error_type: str | None = None
+    error_message: str | None = None
+    timestamp: str
+
+
+class DiagnosticCheckOut(_Schema):
+    name: str
+    status: Literal["OK", "WARN", "ERROR"]
+    detail: str
+
+
+class SystemDiagnosticsOut(_Schema):
+    version: str
+    overall_status: Literal["OK", "WARN", "ERROR"]
+    checks: list[DiagnosticCheckOut]
+    circuit_breakers: list[ProviderCircuitStateOut]
+    recent_provider_runs: list[ProviderRunOut]
+    active_tasks: list[AsyncTaskOut] = Field(default_factory=list)
+
+
+# ── M7 Free Research Intel & Evidence Adoption Contracts ────────────────────
+
+
+class IntelModuleOut(_Schema):
+    status: Literal["OK", "PARTIAL", "STALE_CACHE", "UNAVAILABLE", "NOT_APPLICABLE"]
+    source: str = ""
+    from_cache: bool = False
+    is_stale: bool = False
+    fetched_at: datetime | None = None
+    warning: str | None = None
+    data: dict[str, Any] = Field(default_factory=dict)
+
+
+class EntityIntelOut(_Schema):
+    entity_id: int
+    stock_code: str
+    name: str
+    reports: IntelModuleOut | None = None
+    news: IntelModuleOut | None = None
+    disclosures: IntelModuleOut | None = None
+    pre_st: IntelModuleOut | None = None
+
+
+class AdoptEvidenceIn(BaseModel):
+    source_type: Literal["REPORT", "ANNOUNCEMENT", "HUDONGYI", "OFFICIAL_PARTNER", "JYS_CHAIN", "INTERVIEW"] = "REPORT"
+    title: str = Field(..., min_length=1, max_length=240)
+    url: str | None = Field(default=None, max_length=500)
+    excerpt: str = Field(default="")
+    published_date: str | None = Field(default=None, max_length=20)
+
+
+class AdoptEvidenceOut(_Schema):
+    adopted: bool
+    duplicate: bool = False
+    evidence: ResearchEvidenceOut
+    message: str
+
+
+# ── M8 Bulk Smart Import & Cross-Theme Discovery Contracts ──────────────────
+
+
+class ImportCapabilitiesOut(_Schema):
+    vision_configured: bool = False
+    max_file_mb: int = 2
+    max_image_mb: int = 5
+    max_rows: int = 120
+
+
+class BulkImportTextPreviewIn(BaseModel):
+    text: str = Field(..., min_length=1, max_length=102400)
+
+
+class BulkImportCandidateOptionOut(_Schema):
+    stock_code: str
+    name: str
+
+
+class BulkImportPreviewItemOut(_Schema):
+    row_index: int
+    raw_code: str | None = None
+    raw_name: str | None = None
+    stock_code: str | None = None
+    resolved_name: str | None = None
+    industry: str | None = None
+    sub_segment: str | None = None
+    logic: str | None = None
+    status: Literal["READY", "ALREADY_IN_THEME", "AMBIGUOUS", "UNRESOLVED"]
+    candidates: list[BulkImportCandidateOptionOut] = Field(default_factory=list)
+    note: str = ""
+    confidence: Literal["high", "medium", "low"] = "medium"
+    market: MarketSnapshotOut | None = None
+
+
+class BulkImportPreviewOut(_Schema):
+    source_kind: Literal["text", "file", "image"]
+    vision_configured: bool = False
+    total_rows: int = 0
+    ready_count: int = 0
+    already_count: int = 0
+    ambiguous_count: int = 0
+    unresolved_count: int = 0
+    items: list[BulkImportPreviewItemOut] = Field(default_factory=list)
+    message: str = ""
+
+
+class BulkImportCommitItemIn(BaseModel):
+    stock_code: str = Field(..., min_length=6, max_length=16)
+    name: str | None = Field(default=None, max_length=120)
+    industry: str | None = Field(default=None, max_length=120)
+    layer_code: Literal["upstream", "midstream", "downstream"] = "upstream"
+    sub_segment: str = Field(default="核心环节", min_length=1, max_length=80)
+    relation_tier: Literal["DIRECT", "INDIRECT", "EQUITY"] = "DIRECT"
+    status_tier: Literal["CORE_LEADER", "KEY_PLAYER", "ELASTIC"] = "KEY_PLAYER"
+    credibility: Literal["CONFIRMED", "HIGH", "UNVERIFIED"] = "HIGH"
+    logic: str = Field(default="")
+
+
+class BulkImportCommitIn(BaseModel):
+    items: list[BulkImportCommitItemIn] = Field(..., min_length=1, max_length=120)
+    auto_connect_anchor: bool = True
+    auto_sync_market: bool = True
+
+
+class BulkImportCommitOut(_Schema):
+    committed_count: int = 0
+    skipped_duplicate_count: int = 0
+    failed_items: list[str] = Field(default_factory=list)
+    created_entity_ids: list[int] = Field(default_factory=list)
+    message: str = ""
+
+
+class CrossThemeMembershipOut(_Schema):
+    theme_slug: str
+    theme_name: str
+    source_type: str = "CURATED"
+    layer_code: str
+    sub_segment: str
+    status_tier: str
+    relation_tier: str
+
+
+class ExternalBoardItemOut(_Schema):
+    board_code: str
+    board_name: str
+    change_pct: float | None = None
+    existing_theme_slug: str | None = None
+
+
+class EntityCrossThemesOut(_Schema):
+    entity_id: int
+    stock_code: str | None = None
+    name: str
+    local_themes: list[CrossThemeMembershipOut] = Field(default_factory=list)
+    external_boards: list[ExternalBoardItemOut] = Field(default_factory=list)
+    external_status: Literal["SKIPPED", "OK", "STALE_CACHE", "UNAVAILABLE", "NOT_APPLICABLE"] = "SKIPPED"
+    external_from_cache: bool = False
+    external_warning: str | None = None
+
+
+# ── M9 Institutional Comps, Heatmap & Investment Thesis Review Contracts ────
+
+
+class CompsMetricSummaryOut(_Schema):
+    metric: str
+    label: str
+    unit: str
+    valid_count: int = 0
+    min: float | None = None
+    p25: float | None = None
+    median: float | None = None
+    p75: float | None = None
+    max: float | None = None
+    mean: float | None = None
+
+
+class CompsExcludedPeerOut(_Schema):
+    entity_id: int
+    stock_code: str | None = None
+    name: str
+    metric: str
+    metric_label: str
+    raw_value: float | None = None
+    reason: str
+
+
+class CompsPeerRowOut(_Schema):
+    entity_id: int
+    stock_code: str | None = None
+    name: str
+    industry: str | None = None
+    layer_code: str
+    sub_segment: str
+    status_tier: str
+    relation_tier: str
+    credibility: str
+    purity_score: int = 50
+    close_price: float | None = None
+    pct_chg: float | None = None
+    total_mv: float | None = None
+    pe_ttm: float | None = None
+    pb: float | None = None
+    turnover_rate: float | None = None
+    revenue_yoy: float | None = None
+    net_profit_yoy: float | None = None
+    gross_margin: float | None = None
+    roe: float | None = None
+    rd_ratio: float | None = None
+    report_period: str | None = None
+    pe_vs_median_pct: float | None = None
+    pe_percentile: float | None = None
+    pb_vs_median_pct: float | None = None
+
+
+class ThemeCompsOut(_Schema):
+    theme_slug: str
+    theme_name: str
+    slice_label: str
+    sub_segment: str | None = None
+    layer_code: str | None = None
+    available_segments: list[str] = Field(default_factory=list)
+    peer_count: int = 0
+    metrics_summary: list[CompsMetricSummaryOut] = Field(default_factory=list)
+    peers: list[CompsPeerRowOut] = Field(default_factory=list)
+    excluded_peers: list[CompsExcludedPeerOut] = Field(default_factory=list)
+    low_sample_warnings: list[str] = Field(default_factory=list)
+    omitted_metrics: list[str] = Field(default_factory=list)
+    generated_at: datetime
+
+
+class ThesisHorizonReviewOut(_Schema):
+    horizon: Literal["1M", "3M", "6M"]
+    target_date: str
+    review_date: str | None = None
+    status: Literal["PENDING", "COMPLETED", "UNAVAILABLE"] = "PENDING"
+    stock_close: float | None = None
+    stock_return_pct: float | None = None
+    benchmark_close: float | None = None
+    benchmark_return_pct: float | None = None
+    excess_return_pct: float | None = None
+    note: str = ""
+
+
+class ThesisCreateIn(BaseModel):
+    title: str = Field(..., min_length=2, max_length=160)
+    core_thesis: str = Field(..., min_length=4)
+    invalidation_criteria: str = Field(default="")
+    opened_date: str | None = Field(default=None, max_length=20)
+    entry_price: float | None = None
+    benchmark_code: str = Field(default="000300", max_length=16)
+
+
+class ThesisUpdateIn(BaseModel):
+    status: Literal["ACTIVE", "CLOSED", "INVALIDATED"] | None = None
+    invalidation_criteria: str | None = None
+    closing_note: str | None = None
+
+
+class ThesisOut(_Schema):
+    id: int
+    theme_id: int
+    entity_id: int
+    stock_code: str | None = None
+    entity_name: str = ""
+    title: str
+    core_thesis: str
+    invalidation_criteria: str
+    opened_date: str
+    entry_price: float | None = None
+    benchmark_code: str = "000300"
+    benchmark_entry_price: float | None = None
+    status: Literal["ACTIVE", "CLOSED", "INVALIDATED"] = "ACTIVE"
+    reviews: list[ThesisHorizonReviewOut] = Field(default_factory=list)
+    closing_note: str = ""
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+# ── M10 Anti-Hallucination Report Audit & Optional AI Extraction Contracts ──
+
+
+class AiCapabilitiesOut(_Schema):
+    llm_configured: bool = False
+    model_name: str = "gpt-4o-mini"
+    pdf_supported: bool = False
+    mcp_sdk_installed: bool = False
+    audit_tolerance_pct: float = 1.0
+
+
+class AuditFindingOut(_Schema):
+    level: Literal["PASS", "WARN", "FAIL"]
+    category: Literal["NUMERIC", "CONSISTENCY", "PLACEHOLDER", "MARKET_SHARE"]
+    metric: str
+    claimed_value: str | None = None
+    db_value: str | None = None
+    diff_pct: float | None = None
+    message: str
+
+
+class ReportAuditOut(_Schema):
+    status: Literal["PASS", "WARN", "FAIL"]
+    tolerance_pct: float = 1.0
+    checked_claims_count: int = 0
+    passed_count: int = 0
+    warn_count: int = 0
+    fail_count: int = 0
+    findings: list[AuditFindingOut] = Field(default_factory=list)
+    summary: str = ""
+
+
+class ReportAuditTextIn(BaseModel):
+    text: str = Field(..., min_length=1, max_length=60000)
+
+
+class AiExtractedDraftOut(_Schema):
+    tech_barrier_md: str | None = None
+    revenue_exposure: str | None = None
+    moat_tags: list[str] = Field(default_factory=list)
+    products: list[SuppliedProductIn] = Field(default_factory=list)
+    evidences: list[ResearchEvidenceIn] = Field(default_factory=list)
+
+
+class AiExtractIn(BaseModel):
+    text: str = Field(..., min_length=1, max_length=60000)
+    source_title: str | None = Field(default=None, max_length=200)
+
+
+class AiExtractOut(_Schema):
+    configured: bool = False
+    draft: AiExtractedDraftOut | None = None
+    audit: ReportAuditOut
+    locked_fields: list[str] = Field(default_factory=list)
+    blocked_by_lock_fields: list[str] = Field(default_factory=list)
+    message: str = ""
+
+
+class AiApplyDraftIn(BaseModel):
+    draft: AiExtractedDraftOut
+    force_override_locked: bool = False
+
+
+class AiApplyDraftOut(_Schema):
+    applied_fields: list[str] = Field(default_factory=list)
+    skipped_locked_fields: list[str] = Field(default_factory=list)
+    audit: ReportAuditOut
+    message: str = ""

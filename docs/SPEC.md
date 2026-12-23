@@ -22,12 +22,14 @@
 - 三层数据管线：`jys-chain` 产业链发现与草稿导入适配器 + AkShare 多源降级行情/财报同步 + 证据驱动定性精修
 - 华为昇腾全链条强相关 A 股标的（不设数量硬上限，严格按强相关性与可溯源依据全量收录）+ 关键非上市中继节点（如华鲲振宇、黄河信产等）+ Windows 一键启动脚本
 
-### 1.3 Out-of-Scope（V2 演进，MVP 严禁擅自加塞）
-- 节点热力着色切换（涨跌幅 / PE / 纯度热力图模式）
-- 同环节多股横向对比大表
-- 画布自由拖拽连线建边（MVP 使用表单维护连线）
-- 个股日 K 线图、完整三张财务报表、券商一致预期
-- AI 自动解析研报 PDF、多用户权限鉴权与云端部署
+### 1.3 已获批演进阶段（M6–M10，原 V2 能力分里程碑落地）
+- **M6（数据韧性底座、目录去噪与异步 SSE 同步）**：分桶限速 `HostThrottle`、三态熔断 `CircuitBreaker`、线程安全代理上下文、行情扩展字段（换手率/成交额/流通市值/滞后与降级标记）、东财 `spt=1` 自动补齐行业、NFKC 归一化、板块目录伪概念过滤、异步任务队列与 SSE 进度流（断线降级轮询 + F5 续接）、离线诊断 `scripts/doctor.py` 与静态 AST 门禁 `scripts/check_static_gates.py`
+- **M7（免鉴权情报与证据引擎）**：本地 `entity_intel_cache` TTL 缓存、东财券商研报 + 同花顺一致预期 EPS、东财个股新闻（含反爬 TLS 重试）、限售解禁/股东户数/主力资金流/业绩预告、A 股 Pre-ST 退市红线前瞻、证据 `90d/180d` 时效衰减与抽屉 3 Tab 懒加载架构
+- **M8（批量智能导入与跨主题反查）**：剪贴板/CSV/Excel/可选 Vision 截图两段式批量导入、个股跨主题与所属外部概念反查
+- **M9（同环节横向对比、热力图与论点复盘）**：机构级 A 股 Comps 横向对比大表（剔除负分母+中位数+缺项明示）、节点热力着色切换（涨跌幅/PE/资金流/纯度）、投资论点 `1M/3M/6M` 固定周期复盘、定性人工防覆盖锁与研报卡 PNG/Markdown 导出
+- **M10（只读 MCP 与可选 AI 研报审计）**：严格只读 MCP stdio 服务、可选 AI 研报提取草稿 + `report_audit` 1% 容差数值防幻觉审计
+
+> 仍保持 Out-of-Scope：实盘/模拟下单与券商交易连接、多国回测与期权/加密引擎、多用户权限鉴权与云端多租户部署、画布自由拖拽建边。
 
 ---
 
@@ -163,6 +165,29 @@
 | `POST /api/catalog/refresh` | 手动刷新本地融合板块目录（异步/防重入） |
 | `POST /api/themes/preflight` | 新板块建图前置校验（L1 本地乱码/口语/别名归一化查重/频控/10 分钟正负向缓存 → L2 联网检索真实产业链候选与成分股规模） |
 | `POST /api/themes/generate` | 确认命中候选后自动生成新主题（独立子进程调用产业库、跨行业智能分层与龙头初判、支持 >80 股选 Top 60 或全量、入库后自动同步该主题实时行情） |
+| `POST /api/tasks/sync` | 异步提交行情/财报同步任务（返回 `202` + `task_id`；同类并发返回 `409` 并携带 `active_task_id`；保留原 `/api/sync/*` 同步接口 100% 兼容） |
+| `GET /api/tasks/{task_id}` | 查询异步同步任务最新进度快照（支持 SSE 断线降级轮询与 F5 恢复） |
+| `GET /api/tasks/{task_id}/stream` | SSE 实时流式推送逐股同步进度（含 15s 心跳与终态关闭） |
+| `GET /api/system/diagnostics` | 返回脱敏后的离线健康诊断、数据源熔断器状态与近期 `ProviderRun` 诊断摘要 |
+| `GET /api/entities/{entity_id}/intel` | 按需懒加载个股免费公开情报（`reports` 东财券商研报+同花顺一致预期、`news` 东财个股新闻+反爬检测/可选搜索降级、`disclosures` 限售解禁/股东户数/主力资金流/业绩预告分红、`pre_st` A股退市红线前瞻），内置 SQLite TTL 与 Stale 缓存兜底 |
+| `POST /api/themes/{slug}/entities/{entity_id}/evidences/adopt` | 一键将券商研报或新闻采纳为去重后的 `ResearchEvidence` 持久化入库（自动计算 `freshness` 时效标） |
+| `GET /api/import/capabilities` | 返回批量导入运行能力（是否配置 `VISION_API_KEY`、文件/图片大小上限与单次行数上限） |
+| `POST /api/themes/{slug}/import/preview-text` | 粘贴文本/代码表批量解析预览（自动保留前导零、NFKC 全角归一、本地+东财简称解析、严格 `AMBIGUOUS` 人工确认与主题查重） |
+| `POST /api/themes/{slug}/import/preview-file` | 上传 `.csv`/`.txt`/`.xlsx` 批量解析预览（自动兼容 UTF-8/UTF-16/GBK、ZIP 魔数校验与旧版 `.xls` 明确拒收） |
+| `POST /api/themes/{slug}/import/preview-image` | 上传研报/自选截图批量识别预览（PNG/JPEG/WebP 魔数防伪校验；未配 `VISION_API_KEY` 时零 Key 优雅降级；强制进入人工审核表） |
+| `POST /api/themes/{slug}/import/commit` | 两段式批量确认入图（事务提交 + 单行错误隔离 + 可选自动连线核心锚点与入图行情同步） |
+| `GET /api/entities/{entity_id}/cross-themes` | 反查标的跨主题收录（默认 `include_external=false` 仅查本地 SQLite 零外网请求；`include_external=true` 按需反查经宽基伪概念过滤后的东财所属概念板块并标记已建图可跳转主题） |
+| `GET /api/themes/{slug}/comps` | 机构级 A 股同环节横向对比（支持 `sub_segment`/`layer_code`/`entity_ids` 切片、28 位高精度 `Decimal` 统计中位数/P25/P75/均值、自动剔除负分母并输出 `excluded_peers`、`<3` 家低样本警示与 `omitted_metrics` 缺项披露） |
+| `GET /api/themes/{slug}/entities/{entity_id}/theses` | 获取该标的在当前主题下的投资论点列表及 `1M/3M/6M` 复盘快照 |
+| `POST /api/themes/{slug}/entities/{entity_id}/theses` | 创建投资论点，自动锁定开仓日（`<= opened_date`）收盘价与沪深 300 基准价 |
+| `POST /api/theses/{thesis_id}/review` | 执行到期周期（`1M/3M/6M`）严格无前瞻复盘（仅取 `<= target_date` 最近交易日收盘价；全源失败置 `UNAVAILABLE` 绝不写假 0%） |
+| `PATCH /api/theses/{thesis_id}` | 更新投资论点状态（`ACTIVE`/`CLOSED`/`INVALIDATED`）、证伪条件或复盘结语 |
+| `DELETE /api/theses/{thesis_id}` | 删除指定投资论点 |
+| `GET /api/ai/capabilities` | 返回可选 AI 研报提取、PDF 解析与 MCP SDK 运行能力及审计容差阈值（默认 `1.0%`） |
+| `POST /api/themes/{slug}/entities/{entity_id}/audit-text` | 零 Key 确定性防幻觉审计（28 位 `Decimal` 1% 容差数值交叉核验 + 会计括号负数识别 + 禁用占位词拦截 + 无出处精确份额黄标） |
+| `POST /api/themes/{slug}/entities/{entity_id}/ai-extract` | 可选 LLM 研报结构化草稿提取（未配 `LLM_API_KEY` 时零 Key 优雅降级并仍执行免费审计；强制过 `report_audit`，绝不自动写库） |
+| `POST /api/themes/{slug}/entities/{entity_id}/ai-extract-pdf` | 上传 PDF 研报提取草稿（`%PDF-` 魔数校验 + 可选 `pypdf` 降级提示 + 强制防幻觉审计） |
+| `POST /api/themes/{slug}/entities/{entity_id}/ai-apply` | 人工确认采纳草稿（默认跳过 `manual_fields_json` 人工锁字段并硬拒含占位词草稿） |
 
 ---
 

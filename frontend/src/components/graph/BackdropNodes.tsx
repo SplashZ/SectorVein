@@ -1,5 +1,5 @@
 import { useStore, type Node, type NodeProps } from '@xyflow/react';
-import { ChevronDown, ChevronUp, Crown, ZoomIn } from 'lucide-react';
+import { BarChart3, ChevronDown, ChevronUp, Crown, ZoomIn } from 'lucide-react';
 import {
   clamp,
   computeAutoFitFontSize,
@@ -27,6 +27,7 @@ export interface SegmentBackdropData extends Record<string, unknown> {
   height: number;
   onToggleExpand?: (segmentKey: string) => void;
   onFocusSegment?: (segmentKey: string) => void;
+  onCompareSegment?: (segmentTitle: string) => void;
 }
 
 const BAND_STYLES: Record<string, { bg: string; border: string; titleColor: string; pillBg: string }> = {
@@ -141,32 +142,49 @@ export function SegmentBackdropNode({ data }: NodeProps<Node<SegmentBackdropData
       className="pointer-events-none relative select-none rounded-xl border border-slate-300/65 bg-white/70 px-3 pt-1.5"
     >
       {/* Clickable segment header flies camera smoothly into detail view of this segment */}
-      <button
-        type="button"
-        title="点击放大聚焦该细分赛道"
-        onClick={(e) => {
-          e.stopPropagation();
-          data.onFocusSegment?.(data.segmentKey);
-        }}
-        className="pointer-events-auto nodrag nopan group flex w-full items-center justify-between gap-2 rounded-md px-0.5 py-0.5 text-left transition hover:bg-blue-50/70"
-      >
-        <span className="flex items-center gap-1 font-semibold tracking-wide text-slate-700 transition-colors group-hover:text-blue-700">
-          <span
-            data-adaptive-text="true"
-            style={{ fontSize: `${titlePx}px` }}
-            className="whitespace-nowrap leading-tight"
-          >
-            {data.title}
-          </span>
-          <ZoomIn className="h-3.5 w-3.5 shrink-0 text-blue-500 opacity-0 transition group-hover:opacity-100" />
-        </span>
-        <span
-          style={{ fontSize: `${countPx.toFixed(1)}px` }}
-          className="tabular-nums shrink-0 whitespace-nowrap font-medium text-slate-400"
+      <div className="pointer-events-auto nodrag nopan flex w-full items-center justify-between gap-1">
+        <button
+          type="button"
+          title="点击放大聚焦该细分赛道"
+          onClick={(e) => {
+            e.stopPropagation();
+            data.onFocusSegment?.(data.segmentKey);
+          }}
+          className="group flex min-w-0 flex-1 items-center justify-between gap-1.5 rounded-md px-0.5 py-0.5 text-left transition hover:bg-blue-50/70"
         >
-          {data.totalCount} 家
-        </span>
-      </button>
+          <span className="flex min-w-0 items-center gap-1 font-semibold tracking-wide text-slate-700 transition-colors group-hover:text-blue-700">
+            <span
+              data-adaptive-text="true"
+              style={{ fontSize: `${titlePx}px` }}
+              className="truncate whitespace-nowrap leading-tight"
+            >
+              {data.title}
+            </span>
+            <ZoomIn className="h-3.5 w-3.5 shrink-0 text-blue-500 opacity-0 transition group-hover:opacity-100" />
+          </span>
+          <span
+            style={{ fontSize: `${countPx.toFixed(1)}px` }}
+            className="tabular-nums shrink-0 whitespace-nowrap font-medium text-slate-400"
+          >
+            {data.totalCount} 家
+          </span>
+        </button>
+
+        {data.onCompareSegment && !data.title.includes('非上市') && (
+          <button
+            type="button"
+            data-testid={`segment-comps-btn-${data.title}`}
+            title={`横向对比「${data.title}」同环节标的`}
+            onClick={(e) => {
+              e.stopPropagation();
+              data.onCompareSegment?.(data.title);
+            }}
+            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-transparent text-slate-400 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+          >
+            <BarChart3 className="h-3 w-3" />
+          </button>
+        )}
+      </div>
 
       {canToggle && data.onToggleExpand && (
         <div className="pointer-events-auto absolute bottom-2 left-3 right-3 flex justify-center">

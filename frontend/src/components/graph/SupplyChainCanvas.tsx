@@ -11,8 +11,9 @@ import {
   type Edge,
   type Node,
 } from '@xyflow/react';
-import { Compass, Map as MapIcon } from 'lucide-react';
-import type { GraphEdgeData, GraphNodeData, ThemeLayer } from '../../types/graph';
+import { BarChart3, Compass, Flame, Map as MapIcon } from 'lucide-react';
+import type { GraphEdgeData, GraphNodeData, HeatmapMode, ThemeLayer } from '../../types/graph';
+import { HEATMAP_MODES } from '../../utils/heatmapColors';
 import {
   computeSmartEdgeRoute,
   resolveEdgeLabelCollisions,
@@ -94,7 +95,10 @@ interface SupplyChainCanvasProps {
   selectedEntityId: number | null;
   highlight: HighlightResult;
   expandedSegments: Set<string>;
+  heatmapMode: HeatmapMode;
   resetSignal: number;
+  onHeatmapModeChange: (mode: HeatmapMode) => void;
+  onOpenComps: (subSegment?: string | null) => void;
   onToggleSegment: (segmentKey: string) => void;
   onSelectEntity: (entityId: number | null) => void;
 }
@@ -106,7 +110,10 @@ export function SupplyChainCanvas({
   selectedEntityId,
   highlight,
   expandedSegments,
+  heatmapMode,
   resetSignal,
+  onHeatmapModeChange,
+  onOpenComps,
   onToggleSegment,
   onSelectEntity,
 }: SupplyChainCanvasProps) {
@@ -297,6 +304,7 @@ export function SupplyChainCanvas({
         height: seg.height,
         onToggleExpand: onToggleSegment,
         onFocusSegment: handleFocusSegment,
+        onCompareSegment: (segTitle: string) => onOpenComps(segTitle),
       },
       draggable: false,
       selectable: false,
@@ -337,6 +345,7 @@ export function SupplyChainCanvas({
             isSelected,
             isHighlighted,
             isDimmed,
+            heatmapMode,
           },
           draggable: false,
           selectable: true,
@@ -346,7 +355,17 @@ export function SupplyChainCanvas({
       });
 
     return [...backdropBands, ...backdropSegments, ...entityNodes];
-  }, [layout, nodes, selectedEntityId, activeHighlight, hasSelection, onToggleSegment, handleFocusSegment]);
+  }, [
+    layout,
+    nodes,
+    selectedEntityId,
+    activeHighlight,
+    hasSelection,
+    heatmapMode,
+    onToggleSegment,
+    handleFocusSegment,
+    onOpenComps,
+  ]);
 
   const rfEdges = useMemo<Edge<SupplyChainEdgeData>[]>(() => {
     const visibleEdges = edges.filter(
@@ -570,6 +589,7 @@ export function SupplyChainCanvas({
     let lastW = Math.round(initialRect.width);
     let lastH = Math.round(initialRect.height);
 
+    let rafId: number | null = null;
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0];
       if (!entry) return;
@@ -578,10 +598,17 @@ export function SupplyChainCanvas({
       if (nextW === lastW && nextH === lastH) return;
       lastW = nextW;
       lastH = nextH;
-      frameSelection(0);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        frameSelection(0);
+      });
     });
     observer.observe(container);
-    return () => observer.disconnect();
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
   }, [selectedEntityId, highlight.highlightedNodeIds, layout, setViewport]);
 
   const handleNodeClick = useCallback(
@@ -666,8 +693,50 @@ export function SupplyChainCanvas({
           />
         )}
 
-        {/* Bottom-left Map Controls: MiniMap toggle + 3-tier Semantic Zoom LOD bar */}
-        <div className="absolute bottom-[15px] left-[52px] z-20 flex items-center gap-2">
+        {/* Top-left floating Heatmap Coloring Switcher + Quick Segment Comps trigger */}
+        <div
+          data-testid="heatmap-mode-bar"
+          className="absolute left-4 top-3 z-20 flex flex-wrap items-center gap-1.5"
+        >
+          <div className="flex items-center gap-0.5 rounded-lg border border-slate-200/95 bg-white/95 p-0.5 shadow-sm backdrop-blur-sm">
+            <span className="inline-flex items-center gap-1 pl-2 pr-1 text-[10.5px] font-medium text-slate-400">
+              <Flame className="h-3 w-3 text-amber-500" />
+              热力
+            </span>
+            {HEATMAP_MODES.map((m) => {
+              const active = heatmapMode === m.mode;
+              return (
+                <button
+                  key={m.mode}
+                  type="button"
+                  data-testid={`heatmap-btn-${m.mode}`}
+                  onClick={() => onHeatmapModeChange(m.mode)}
+                  className={[
+                    'rounded-md px-2 py-1 text-[11px] font-medium transition',
+                    active
+                      ? 'bg-[#0F172A] text-white shadow-xs'
+                      : 'text-ink-secondary hover:bg-slate-100 hover:text-ink-primary',
+                  ].join(' ')}
+                >
+                  {m.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            data-testid="canvas-open-comps-btn"
+            onClick={() => onOpenComps(null)}
+            className="inline-flex h-[30px] items-center gap-1.5 rounded-lg border border-slate-200/95 bg-white/95 px-2.5 text-[11px] font-semibold text-ink-primary shadow-sm backdrop-blur-sm transition hover:border-blue-300 hover:bg-blue-50/70 hover:text-blue-700"
+          >
+            <BarChart3 className="h-3.5 w-3.5 text-blue-600" />
+            横向对比
+          </button>
+        </div>
+
+        {/* Bottom-left Map Controls: MiniMap toggle + 3-tier Semantic Zoom LOD bar + Heatmap Legend */}
+        <div className="absolute bottom-[15px] left-[52px] z-20 flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setShowMiniMap((v) => !v)}
@@ -684,6 +753,23 @@ export function SupplyChainCanvas({
           </button>
 
           <MapLodControlBar onSelectLod={handleSelectLod} />
+
+          {heatmapMode !== 'STANDARD' && (
+            <div
+              data-testid="heatmap-legend-bar"
+              className="flex items-center gap-2 rounded-lg border border-slate-200/95 bg-white/95 px-2.5 py-1 text-[10.5px] text-ink-secondary shadow-sm backdrop-blur-sm"
+            >
+              {(HEATMAP_MODES.find((m) => m.mode === heatmapMode)?.legend ?? []).map((item) => (
+                <span key={item.label} className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <span
+                    style={{ backgroundColor: item.bg, borderColor: item.border }}
+                    className="h-2.5 w-2.5 rounded-[3px] border"
+                  />
+                  <span>{item.label}</span>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       </ReactFlow>
     </div>

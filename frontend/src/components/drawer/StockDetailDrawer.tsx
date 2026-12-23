@@ -6,11 +6,18 @@ import {
   BarChart3,
   BookOpen,
   Building2,
+  Compass,
   Crown,
+  Download,
   ExternalLink,
+  FileText,
   GitBranch,
+  Image as ImageIcon,
+  Layers,
   Link2,
+  Loader2,
   Lock,
+  Unlock,
   Package,
   Pencil,
   Plus,
@@ -24,6 +31,7 @@ import {
   createThemeRelation,
   deleteThemeEntity,
   deleteThemeRelation,
+  fetchEntityCrossThemes,
   fetchEntityDetail,
   updateThemeEntity,
   upsertManualFinancial,
@@ -45,9 +53,19 @@ import {
   getAshareDeltaClass,
   getAsharePillClass,
 } from '../../utils/financialFormat';
+import { getFreshnessMeta } from '../../utils/evidenceFreshness';
+import {
+  buildEntityMarkdownReport,
+  downloadTextFile,
+  exportEntityCardPng,
+} from '../../utils/reportExport';
 import { EntityEditForm } from './EntityEditForm';
 import { FinancialMiniChart, type FinancialPeriodTab } from './FinancialMiniChart';
 import { FinancialOverridePanel } from './FinancialOverridePanel';
+import { ConsensusAndPreviewSection, IntelResearchTab } from './IntelResearchTab';
+import { ThesisReviewSection } from './ThesisReviewSection';
+
+type DrawerTab = 'profile' | 'financials' | 'intel';
 
 interface StockDetailDrawerProps {
   themeSlug: string;
@@ -62,6 +80,7 @@ interface StockDetailDrawerProps {
   onSyncStockFinancials?: (stockCode: string) => void;
   onNotify?: (tone: 'success' | 'warning' | 'error', text: string) => void;
   onEntityDeleted?: () => void;
+  onSwitchTheme?: (slug: string) => void;
   onClose: () => void;
   onSelectEntity: (entityId: number) => void;
 }
@@ -130,16 +149,21 @@ export function StockDetailDrawer({
   onSyncStockFinancials,
   onNotify,
   onEntityDeleted,
+  onSwitchTheme,
   onClose,
   onSelectEntity,
 }: StockDetailDrawerProps) {
   const queryClient = useQueryClient();
+  const [activeTab, setActiveTab] = useState<DrawerTab>('profile');
   const [periodTab, setPeriodTab] = useState<FinancialPeriodTab>('QUARTER');
   const [isEditing, setIsEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmDelRelId, setConfirmDelRelId] = useState<number | null>(null);
   const [showAddRelation, setShowAddRelation] = useState(false);
   const [showFinOverride, setShowFinOverride] = useState(false);
+  const [showExportMenu, setShowExportMenu] = useState(false);
+  const [showExternalBoards, setShowExternalBoards] = useState(false);
+  const [extRefreshNonce, setExtRefreshNonce] = useState(0);
 
   // Add-relation inline form state
   const [relDirection, setRelDirection] = useState<'OUT' | 'IN'>('OUT');
@@ -148,13 +172,17 @@ export function StockDetailDrawer({
   const [relLabel, setRelLabel] = useState('');
   const [relStrength, setRelStrength] = useState<'CORE' | 'NORMAL'>('NORMAL');
 
-  // Reset transient sub-panels when switching to another entity
+  // Reset transient sub-panels & tab to profile when switching entities (prevents unintended intel bursts)
   useEffect(() => {
+    setActiveTab('profile');
     setIsEditing(false);
     setConfirmDelete(false);
     setConfirmDelRelId(null);
     setShowAddRelation(false);
     setShowFinOverride(false);
+    setShowExportMenu(false);
+    setShowExternalBoards(false);
+    setExtRefreshNonce(0);
     setRelOtherId('');
     setRelLabel('');
   }, [entityId]);
@@ -188,6 +216,14 @@ export function StockDetailDrawer({
   const { data, isLoading, error } = useQuery({
     queryKey: ['entity-detail', themeSlug, entityId],
     queryFn: () => fetchEntityDetail(themeSlug, entityId),
+  });
+
+  const { data: crossThemes, isFetching: isFetchingCrossThemes } = useQuery({
+    queryKey: ['entity-cross-themes', entityId, showExternalBoards, extRefreshNonce],
+    queryFn: () => fetchEntityCrossThemes(entityId, showExternalBoards, extRefreshNonce > 0),
+    enabled: Boolean(data) && (activeTab === 'profile' || data?.entity_type !== 'A_SHARE'),
+    placeholderData: (prev) => (prev && prev.entity_id === entityId ? prev : undefined),
+    staleTime: 60_000,
   });
 
   const invalidateAll = async () => {
@@ -325,6 +361,65 @@ export function StockDetailDrawer({
               </div>
 
               <div className="flex shrink-0 items-center gap-1">
+                {!isEditing && (
+                  <div className="relative">
+                    <button
+                      type="button"
+                      data-testid="drawer-export-btn"
+                      onClick={() => setShowExportMenu((v) => !v)}
+                      onBlur={() => window.setTimeout(() => setShowExportMenu(false), 180)}
+                      title="导出研报卡 PNG 或 Markdown"
+                      className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-medium text-ink-secondary transition hover:border-blue-300 hover:text-blue-700"
+                    >
+                      <Download className="h-3 w-3" />
+                      导出
+                    </button>
+                    {showExportMenu && (
+                      <div
+                        data-testid="drawer-export-menu"
+                        className="absolute right-0 top-8 z-50 w-44 rounded-xl border border-slate-200 bg-white py-1 shadow-xl"
+                      >
+                        <button
+                          type="button"
+                          data-testid="export-entity-png-btn"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            setShowExportMenu(false);
+                            const ok = exportEntityCardPng(data, themeName);
+                            onNotify?.(
+                              ok ? 'success' : 'error',
+                              ok ? `已导出「${data.name}」2x 高清研报卡 PNG` : '导出 PNG 失败',
+                            );
+                          }}
+                          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[11.5px] font-medium text-ink-primary hover:bg-slate-50"
+                        >
+                          <ImageIcon className="h-3.5 w-3.5 text-blue-600" />
+                          研报卡 PNG (2x)
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="export-entity-md-btn"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            setShowExportMenu(false);
+                            const md = buildEntityMarkdownReport(data, themeName);
+                            downloadTextFile(
+                              `${data.name}_${data.stock_code ?? 'entity'}_研报简报.md`,
+                              md,
+                              'text/markdown;charset=utf-8',
+                            );
+                            onNotify?.('success', `已导出「${data.name}」Markdown 研报简报`);
+                          }}
+                          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[11.5px] font-medium text-ink-primary hover:bg-slate-50"
+                        >
+                          <FileText className="h-3.5 w-3.5 text-emerald-600" />
+                          Markdown 研报简报
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <button
                   type="button"
                   data-testid="drawer-edit-btn"
@@ -420,6 +515,20 @@ export function StockDetailDrawer({
                   <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
                     {data.layer_name.split('：')[0]}
                   </span>
+                  {data.manual_fields && data.manual_fields.length > 0 && (
+                    <button
+                      type="button"
+                      data-testid="manual-fields-lock-badge"
+                      disabled={updateEntityMutation.isPending}
+                      onClick={() => updateEntityMutation.mutate({ manual_fields: [] })}
+                      title={`已人工锁定 ${data.manual_fields.length} 项定性字段（${data.manual_fields.join(', ')}），自动化/AI 不会覆写；点击解除锁定`}
+                      className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800 transition hover:bg-amber-100"
+                    >
+                      <Lock className="h-2.5 w-2.5" />
+                      人工锁 ({data.manual_fields.length})
+                      <Unlock className="ml-0.5 h-2.5 w-2.5 opacity-60" />
+                    </button>
+                  )}
                 </div>
 
                 {/* Live Valuation Strip for A-Share Entities */}
@@ -444,7 +553,25 @@ export function StockDetailDrawer({
                             </span>
                           </div>
                           <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
-                            <span className="tabular-nums">
+                            {data.market.is_stale && (
+                              <span
+                                title="最近一次同步未命中实时源，当前展示历史缓存快照"
+                                className="rounded bg-amber-100 px-1 py-[1px] text-[10px] font-semibold text-amber-800"
+                              >
+                                滞后
+                              </span>
+                            )}
+                            {data.market.fallback_from && (
+                              <span
+                                title={`主源 ${data.market.fallback_from} 异常，已自动降级至 ${
+                                  DATA_SOURCE_LABEL[data.market.data_source] ?? data.market.data_source
+                                }`}
+                                className="rounded bg-slate-200/80 px-1 py-[1px] text-[10px] font-medium text-slate-600"
+                              >
+                                已降级
+                              </span>
+                            )}
+                            <span className="tabular-nums" title={data.market.provider_timestamp ?? data.market.trade_date}>
                               {data.market.trade_date} ·{' '}
                               {DATA_SOURCE_LABEL[data.market.data_source] ?? data.market.data_source}
                             </span>
@@ -492,6 +619,31 @@ export function StockDetailDrawer({
                             </div>
                           </div>
                         </div>
+
+                        {(data.market.turnover_rate != null ||
+                          data.market.amount != null ||
+                          data.market.circ_mv != null) && (
+                          <div className="mt-2 grid grid-cols-3 gap-2 border-t border-slate-200/60 pt-2">
+                            <div>
+                              <div className="text-[10px] text-slate-400">换手率</div>
+                              <div className="tabular-nums text-[11.5px] font-medium text-ink-secondary">
+                                {formatPercent(data.market.turnover_rate ?? null, false)}
+                              </div>
+                            </div>
+                            <div>
+                              <div className="text-[10px] text-slate-400">成交额</div>
+                              <div className="tabular-nums text-[11.5px] font-medium text-ink-secondary">
+                                {formatYuanYi(data.market.amount ?? null)}
+                              </div>
+                            </div>
+                            <div>
+                              <div className="text-[10px] text-slate-400">流通市值</div>
+                              <div className="tabular-nums text-[11.5px] font-medium text-ink-secondary">
+                                {formatYuanYi(data.market.circ_mv ?? null)}
+                              </div>
+                            </div>
+                          </div>
+                        )}
                       </>
                     ) : (
                       <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
@@ -515,6 +667,47 @@ export function StockDetailDrawer({
             )}
           </div>
 
+          {/* 3-Tab Editorial Segmented Navigation for A-Share Entities */}
+          {!isEditing && data.entity_type === 'A_SHARE' && (
+            <div
+              data-testid="drawer-tab-bar"
+              className="shrink-0 border-b border-slate-100 bg-slate-50/70 px-5 py-2"
+            >
+              <div className="grid grid-cols-3 gap-1 rounded-lg border border-slate-200/80 bg-slate-100/80 p-0.5">
+                {(
+                  [
+                    { id: 'profile', label: '产业链档案', count: data.evidences.length },
+                    { id: 'financials', label: '财务与预期', count: null },
+                    { id: 'intel', label: '研报与披露', count: null },
+                  ] as const
+                ).map((tab) => {
+                  const active = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      data-testid={`drawer-tab-${tab.id}`}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={[
+                        'inline-flex items-center justify-center gap-1 rounded-md px-2 py-1.5 text-[11.5px] font-semibold transition',
+                        active
+                          ? 'bg-white text-ink-primary shadow-xs'
+                          : 'text-ink-secondary hover:text-ink-primary',
+                      ].join(' ')}
+                    >
+                      <span>{tab.label}</span>
+                      {tab.count !== null && tab.count > 0 && (
+                        <span className="tabular-nums rounded-full bg-slate-100 px-1.5 py-[1px] text-[10px] font-medium text-slate-500">
+                          {tab.count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Inline Edit Mode vs Read Mode */}
           {isEditing ? (
             <EntityEditForm
@@ -530,6 +723,9 @@ export function StockDetailDrawer({
             />
           ) : (
             <div className="editorial-scroll flex-1 space-y-4 overflow-y-auto px-5 py-4">
+              {/* TAB 1: Supply-Chain Research Profile */}
+              {(activeTab === 'profile' || data.entity_type !== 'A_SHARE') && (
+                <>
               {/* Chain & Segment Status Standing Card */}
               {data.entity_type === 'A_SHARE' && (
                 <section
@@ -579,6 +775,146 @@ export function StockDetailDrawer({
                       </div>
                     </div>
                   </div>
+                </section>
+              )}
+
+              {/* Cross-Theme Membership & On-Demand External Concept Lookup */}
+              {crossThemes && (
+                <section
+                  data-testid="cross-themes-section"
+                  className="rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-primary">
+                      <Layers className="h-3.5 w-3.5 text-blue-600" />
+                      跨主题收录与外部概念
+                      <span className="tabular-nums rounded-full bg-slate-100 px-1.5 py-[1px] text-[10px] font-medium text-slate-600">
+                        {crossThemes.local_themes.length} 主题
+                      </span>
+                    </div>
+                    {data.entity_type === 'A_SHARE' && !showExternalBoards && (
+                      <button
+                        type="button"
+                        data-testid="load-external-boards-btn"
+                        onClick={() => setShowExternalBoards(true)}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10.5px] font-medium text-ink-secondary transition hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700"
+                      >
+                        <Compass className="h-3 w-3 text-blue-600" />
+                        查看所属外部概念
+                      </button>
+                    )}
+                    {data.entity_type === 'A_SHARE' && showExternalBoards && (
+                      <button
+                        type="button"
+                        disabled={isFetchingCrossThemes}
+                        onClick={() => setExtRefreshNonce((n) => n + 1)}
+                        title="强制刷新该股外部概念板块"
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10.5px] font-medium text-ink-secondary transition hover:border-blue-300 hover:text-blue-700 disabled:opacity-50"
+                      >
+                        <RefreshCw className={`h-2.5 w-2.5 ${isFetchingCrossThemes ? 'animate-spin' : ''}`} />
+                        刷新概念
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Local theme memberships (pure SQLite, zero external network) */}
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {crossThemes.local_themes.map((m) => {
+                      const isCurrent = m.theme_slug === themeSlug;
+                      return (
+                        <button
+                          key={m.theme_slug}
+                          type="button"
+                          data-testid={`cross-theme-pill-${m.theme_slug}`}
+                          disabled={isCurrent || !onSwitchTheme}
+                          onClick={() => {
+                            if (!isCurrent) onSwitchTheme?.(m.theme_slug);
+                          }}
+                          title={
+                            isCurrent
+                              ? `当前所在主题 · ${m.sub_segment}`
+                              : `点击跳转至「${m.theme_name}」(${m.sub_segment})`
+                          }
+                          className={[
+                            'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] transition',
+                            isCurrent
+                              ? 'cursor-default border-blue-200 bg-blue-50/80 font-semibold text-blue-800'
+                              : 'border-slate-200 bg-slate-50/80 font-medium text-ink-primary hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700',
+                          ].join(' ')}
+                        >
+                          <span>{m.theme_name}</span>
+                          <span className="text-[10px] text-slate-400">· {m.sub_segment}</span>
+                          {isCurrent && (
+                            <span className="rounded bg-blue-600 px-1 py-[0.5px] text-[9.5px] font-semibold text-white">
+                              当前
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Lazy-loaded external Eastmoney spt=3 concept boards */}
+                  {showExternalBoards && data.entity_type === 'A_SHARE' && (
+                    <div
+                      data-testid="external-boards-panel"
+                      className="mt-2.5 border-t border-slate-100 pt-2.5"
+                    >
+                      <div className="mb-1.5 flex items-center justify-between text-[10.5px] text-slate-400">
+                        <span>所属有效概念板块（已过滤宽基/风格伪概念）</span>
+                        {crossThemes.external_from_cache && (
+                          <span className="rounded bg-slate-100 px-1.5 py-[1px] text-[10px] text-slate-500">
+                            {crossThemes.external_status === 'STALE_CACHE' ? '滞后缓存' : '缓存命中'}
+                          </span>
+                        )}
+                      </div>
+
+                      {isFetchingCrossThemes && crossThemes.external_status === 'SKIPPED' ? (
+                        <div className="flex items-center gap-1.5 py-1 text-[11px] text-slate-400">
+                          <Loader2 className="h-3 w-3 animate-spin text-blue-600" />
+                          正在按需反查所属概念...
+                        </div>
+                      ) : crossThemes.external_boards.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {crossThemes.external_boards.slice(0, 14).map((b) => {
+                            const hasLocal = Boolean(b.existing_theme_slug);
+                            const isCurrent = b.existing_theme_slug === themeSlug;
+                            return hasLocal && !isCurrent && onSwitchTheme ? (
+                              <button
+                                key={b.board_code}
+                                type="button"
+                                onClick={() => onSwitchTheme(b.existing_theme_slug!)}
+                                className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50/70 px-2 py-0.5 text-[10.5px] font-medium text-blue-700 transition hover:bg-blue-100/70"
+                              >
+                                <span>{b.board_name}</span>
+                                <span className="text-[9.5px] font-semibold text-blue-600">→跳转</span>
+                              </button>
+                            ) : (
+                              <span
+                                key={b.board_code}
+                                className="inline-flex items-center gap-1 rounded-md border border-slate-200/80 bg-slate-50 px-2 py-0.5 text-[10.5px] text-ink-secondary"
+                              >
+                                <span>{b.board_name}</span>
+                                {b.change_pct !== null && (
+                                  <span
+                                    className={`tabular-nums text-[10px] font-medium ${getAshareDeltaClass(
+                                      b.change_pct,
+                                    )}`}
+                                  >
+                                    {formatPercent(b.change_pct, true, 1)}
+                                  </span>
+                                )}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-slate-400">
+                          {crossThemes.external_warning || '暂未查询到有效外部概念板块'}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </section>
               )}
 
@@ -832,8 +1168,90 @@ export function StockDetailDrawer({
                 </p>
               </section>
 
-              {/* 5. Fundamentals & Decluttered ECharts Bar Chart + Manual Override Lock (A-Share) */}
+              {/* 6. Evidences with Freshness Decay Badges */}
+              {data.evidences.length > 0 && (
+                <section data-testid="evidences-section">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-primary">
+                      <BookOpen className="h-3.5 w-3.5 text-slate-600" />
+                      可溯源研究证据（{data.evidences.length}）
+                    </div>
+                    {data.entity_type === 'A_SHARE' && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('intel')}
+                        className="text-[10.5px] font-medium text-blue-600 hover:underline"
+                      >
+                        + 从券商研报采纳
+                      </button>
+                    )}
+                  </div>
+                  <div className="space-y-2">
+                    {data.evidences.map((ev) => {
+                      const fresh = getFreshnessMeta(ev.freshness, ev.age_days);
+                      return (
+                        <div
+                          key={ev.id}
+                          className="rounded-xl border border-slate-200/80 bg-white p-3 text-[11px]"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                                <Sparkles className="h-2.5 w-2.5 text-blue-600" />
+                                {SOURCE_LABEL[ev.source_type] ?? ev.source_type}
+                              </span>
+                              <span
+                                data-testid={`evidence-freshness-${ev.id}`}
+                                title={fresh.tooltip}
+                                className={`tabular-nums rounded-full border px-1.5 py-[1px] text-[10px] font-medium ${fresh.className}`}
+                              >
+                                {fresh.label}
+                              </span>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2">
+                              {ev.published_date && (
+                                <span className="tabular-nums text-[10px] text-slate-400">
+                                  {ev.published_date}
+                                </span>
+                              )}
+                              {ev.url && (
+                                <a
+                                  href={ev.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-0.5 text-[10px] font-medium text-blue-600 hover:underline"
+                                >
+                                  原文
+                                  <ExternalLink className="h-2.5 w-2.5" />
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                          <div className="mt-1.5 font-semibold text-ink-primary">{ev.title}</div>
+                          <p className="mt-1 leading-relaxed text-ink-secondary">{ev.excerpt}</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {/* Investment Thesis & 1M/3M/6M Anti-Lookahead Review (A-Share) */}
               {data.entity_type === 'A_SHARE' && (
+                <ThesisReviewSection
+                  themeSlug={themeSlug}
+                  entityId={entityId}
+                  entityName={data.name}
+                  latestClose={data.market?.close_price}
+                  onNotify={onNotify}
+                />
+              )}
+                </>
+              )}
+
+              {/* TAB 2: Fundamentals, ECharts 4Q/3Y & Consensus Preview (A-Share) */}
+              {activeTab === 'financials' && data.entity_type === 'A_SHARE' && (
+                <>
                 <section data-testid="fundamentals-section" className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-primary">
@@ -980,51 +1398,20 @@ export function StockDetailDrawer({
                     onSyncStockFinancials={onSyncStockFinancials}
                   />
                 </section>
+
+                {/* Lazy-loaded Consensus EPS + Earnings Preview + Dividends */}
+                <ConsensusAndPreviewSection entityId={entityId} enabled={activeTab === 'financials'} />
+                </>
               )}
 
-              {/* 6. Evidences */}
-              {data.evidences.length > 0 && (
-                <section>
-                  <div className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold text-ink-primary">
-                    <BookOpen className="h-3.5 w-3.5 text-slate-600" />
-                    可溯源研究证据（{data.evidences.length}）
-                  </div>
-                  <div className="space-y-2">
-                    {data.evidences.map((ev) => (
-                      <div
-                        key={ev.id}
-                        className="rounded-xl border border-slate-200/80 bg-white p-3 text-[11px]"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                            <Sparkles className="h-2.5 w-2.5 text-blue-600" />
-                            {SOURCE_LABEL[ev.source_type] ?? ev.source_type}
-                          </span>
-                          <div className="flex items-center gap-2">
-                            {ev.published_date && (
-                              <span className="tabular-nums text-[10px] text-slate-400">
-                                {ev.published_date}
-                              </span>
-                            )}
-                            {ev.url && (
-                              <a
-                                href={ev.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-0.5 text-[10px] font-medium text-blue-600 hover:underline"
-                              >
-                                原文
-                                <ExternalLink className="h-2.5 w-2.5" />
-                              </a>
-                            )}
-                          </div>
-                        </div>
-                        <div className="mt-1.5 font-semibold text-ink-primary">{ev.title}</div>
-                        <p className="mt-1 leading-relaxed text-ink-secondary">{ev.excerpt}</p>
-                      </div>
-                    ))}
-                  </div>
-                </section>
+              {/* TAB 3: Lazy-Loaded Broker Reports, News, Disclosures & Pre-ST Risk */}
+              {activeTab === 'intel' && data.entity_type === 'A_SHARE' && (
+                <IntelResearchTab
+                  themeSlug={themeSlug}
+                  entityId={entityId}
+                  existingEvidences={data.evidences}
+                  onNotify={onNotify}
+                />
               )}
             </div>
           )}

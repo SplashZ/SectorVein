@@ -23,9 +23,12 @@ import re
 import subprocess
 from typing import Any
 
+from ..config import jys_chain_repo_path
+from .data_providers import normalize_stock_name
+
 logger = logging.getLogger(__name__)
 
-DEFAULT_JYS_REPO = Path(os.getenv("JYS_CHAIN_REPO", r"d:\Workspace\jys-chain"))
+DEFAULT_JYS_REPO = jys_chain_repo_path()
 A_SHARE_CODE_RE = re.compile(r"^(00|30|60|68|43|83|87|88|92)\d{4}$")
 
 # Universal cross-industry layer keywords (ordered by specificity)
@@ -183,11 +186,19 @@ class ParsedJysCandidate:
     name: str
     layer_code: str  # upstream | midstream | downstream
     sub_segment: str
-    credibility: str  # HIGH | UNVERIFIED
+    credibility: str  # CONFIRMED | HIGH | UNVERIFIED
     jys_logic: str
     exaggerated_count: int
     fake_count: int
     turnover_yi: float | None = None
+    total_mv_yi: float | None = None
+    industry: str | None = None
+    relation_tier: str | None = None  # DIRECT | INDIRECT | EQUITY
+    relation_type: str | None = None  # DIRECT_SUPPLY | INDIRECT_SUPPLY | EQUITY | ECOSYSTEM
+    evidence_source_type: str | None = None  # ANNOUNCEMENT | HUDONGYI | REPORT | JYS_CHAIN
+    evidence_date: str | None = None  # YYYY-MM-DD or None
+    relevance_weight: int = 50
+    force_elastic: bool = False
 
 
 @dataclass(slots=True)
@@ -327,6 +338,15 @@ def _iter_raw_records(payload: dict[str, Any]) -> list[dict[str, Any]]:
                                     "exaggerated_count": int(st.get("exaggerated_count") or extra.get("exaggerated_count") or 0),
                                     "fake_count": int(st.get("fake_count") or extra.get("fake_count") or 0),
                                     "turnover_yi": _parse_optional_float(st.get("turnover_yi") or extra.get("turnover_yi")),
+                                    "total_mv_yi": _parse_optional_float(st.get("total_mv_yi") or extra.get("total_mv_yi")),
+                                    "industry": st.get("industry") or extra.get("industry"),
+                                    "relation_tier": st.get("relation_tier") or extra.get("relation_tier"),
+                                    "relation_type": st.get("relation_type") or extra.get("relation_type"),
+                                    "credibility": st.get("credibility") or extra.get("credibility"),
+                                    "evidence_source_type": st.get("evidence_source_type") or extra.get("evidence_source_type"),
+                                    "evidence_date": st.get("evidence_date") or extra.get("evidence_date"),
+                                    "relevance_weight": st.get("relevance_weight") or extra.get("relevance_weight"),
+                                    "force_elastic": bool(st.get("force_elastic") or extra.get("force_elastic")),
                                 }
                             )
                     elif isinstance(node.get("stock_codes"), list) and node["stock_codes"]:
@@ -448,7 +468,7 @@ def parse_jys_payload(
     candidates: list[ParsedJysCandidate] = []
 
     for row in raw_items:
-        name = str(row.get("name") or "").strip()
+        name = normalize_stock_name(str(row.get("name") or ""))
         if not name:
             continue
 
@@ -482,8 +502,13 @@ def parse_jys_payload(
         if exaggerated_count > 0:
             credibility = "UNVERIFIED"
             downgraded_unverified += 1
+        elif row.get("credibility") in {"CONFIRMED", "HIGH", "UNVERIFIED"}:
+            credibility = str(row["credibility"])
         else:
             credibility = "HIGH"
+
+        raw_rel_weight = row.get("relevance_weight")
+        rel_weight = int(raw_rel_weight) if isinstance(raw_rel_weight, (int, float)) else 50
 
         candidates.append(
             ParsedJysCandidate(
@@ -497,6 +522,14 @@ def parse_jys_payload(
                 exaggerated_count=exaggerated_count,
                 fake_count=fake_count,
                 turnover_yi=_parse_optional_float(row.get("turnover_yi")),
+                total_mv_yi=_parse_optional_float(row.get("total_mv_yi")),
+                industry=str(row["industry"]).strip()[:120] if row.get("industry") else None,
+                relation_tier=str(row["relation_tier"]).strip() if row.get("relation_tier") else None,
+                relation_type=str(row["relation_type"]).strip() if row.get("relation_type") else None,
+                evidence_source_type=str(row["evidence_source_type"]).strip() if row.get("evidence_source_type") else None,
+                evidence_date=str(row["evidence_date"]).strip() if row.get("evidence_date") else None,
+                relevance_weight=rel_weight,
+                force_elastic=bool(row.get("force_elastic")),
             )
         )
 

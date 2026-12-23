@@ -32,6 +32,8 @@ from ..schemas import (
     ThemeSummaryOut,
 )
 from ..services.catalog_service import build_theme_summary
+from ..services.comps_service import compute_graph_heatmap_metrics
+from ..services.intel_service import compute_cached_risk_badges, compute_evidence_freshness
 
 router = APIRouter(prefix="/api", tags=["themes"])
 
@@ -127,12 +129,16 @@ def get_theme_graph(slug: str, db: Session = Depends(get_db)) -> ThemeGraphOut:
     entity_ids = [te.entity_id for te in theme_entities]
     market_map = _latest_market_map(db, entity_ids)
     rank_map = _compute_ranking_map(theme_entities)
+    risk_badge_map = compute_cached_risk_badges(db, [te.entity for te in theme_entities], market_map)
+    heatmap_map = compute_graph_heatmap_metrics(db, theme_entities, market_map)
 
     nodes: list[GraphNodeOut] = []
     for te in theme_entities:
         ent = te.entity
         snap = market_map.get(ent.id)
         seg_rank, seg_total, layer_total = rank_map.get(te.id, (1, 1, 1))
+        risk_badge, risk_badge_tip = risk_badge_map.get(ent.id, ("NONE", None))
+        hm = heatmap_map.get(ent.id, {})
         nodes.append(
             GraphNodeOut(
                 entity_id=ent.id,
@@ -156,6 +162,11 @@ def get_theme_graph(slug: str, db: Session = Depends(get_db)) -> ThemeGraphOut:
                 jys_exaggerated_count=te.jys_exaggerated_count,
                 pos_x=te.pos_x,
                 pos_y=te.pos_y,
+                risk_badge=risk_badge,  # type: ignore[arg-type]
+                risk_badge_tip=risk_badge_tip,
+                pe_percentile_in_segment=hm.get("pe_percentile_in_segment"),
+                purity_score=int(hm.get("purity_score", 50)),
+                main_net_inflow_latest=hm.get("main_net_inflow_latest"),
                 market=MarketSnapshotOut.model_validate(snap) if snap else None,
             )
         )
@@ -269,6 +280,22 @@ def get_theme_entity_detail(slug: str, entity_id: int, db: Session = Depends(get
         .limit(3)
     ).all()
 
+    evidences_out: list[ResearchEvidenceOut] = []
+    for ev in te.evidences:
+        freshness, age_days = compute_evidence_freshness(ev.published_date)
+        evidences_out.append(
+            ResearchEvidenceOut(
+                id=ev.id,
+                source_type=ev.source_type,
+                title=ev.title,
+                url=ev.url,
+                excerpt=ev.excerpt,
+                published_date=ev.published_date,
+                freshness=freshness,  # type: ignore[arg-type]
+                age_days=age_days,
+            )
+        )
+
     return EntityDetailOut(
         entity_id=ent.id,
         theme_entity_id=te.id,
@@ -290,10 +317,11 @@ def get_theme_entity_detail(slug: str, entity_id: int, db: Session = Depends(get
         revenue_exposure=te.revenue_exposure,
         jys_logic=te.jys_logic,
         jys_exaggerated_count=te.jys_exaggerated_count,
+        manual_fields=_safe_json_list(te.manual_fields_json),
         updated_at=te.updated_at,
         market=MarketSnapshotOut.model_validate(snap) if snap else None,
         products=[SuppliedProductOut.model_validate(p) for p in te.products],
-        evidences=[ResearchEvidenceOut.model_validate(ev) for ev in te.evidences],
+        evidences=evidences_out,
         neighbors=neighbors,
         financials_quarterly=[FinancialReportOut.model_validate(r) for r in reversed(fin_q)],
         financials_annual=[FinancialReportOut.model_validate(r) for r in reversed(fin_a)],

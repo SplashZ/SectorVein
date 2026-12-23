@@ -1,4 +1,4 @@
-"""Orchestrates multi-source market & financial synchronization with fallback, isolation & override locks."""
+"""Orchestrates multi-source market & financial synchronization with fallback, isolation, progress hooks & locks."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import json
 import logging
 import threading
 import time
-from typing import Sequence
+from typing import Callable, Sequence
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -30,9 +30,43 @@ logger = logging.getLogger(__name__)
 _MARKET_SYNC_LOCK = threading.Lock()
 _FINANCIALS_SYNC_LOCK = threading.Lock()
 
+# (completed_count, total_count, success_count, current_item_label, provider_used)
+ProgressCallback = Callable[[int, int, int, str | None, str], None]
+
 
 class SyncInProgressError(RuntimeError):
     """Raised when a concurrent sync of the same type is already running."""
+
+
+_PROVIDER_DISPLAY_NAMES = {
+    "akshare_em": "东财主源",
+    "tencent_qt": "腾讯行情",
+    "akshare_sina": "新浪行情",
+    "baostock": "Baostock",
+}
+
+
+def _summarize_fallback_toast(
+    failed_providers: Sequence[str],
+    provider_errors: Sequence[str],
+    used_providers: Sequence[str],
+) -> str:
+    """Format a concise, user-friendly Chinese fallback notice without raw Python exception dumps."""
+    primary_raw = failed_providers[0] if failed_providers else ""
+    primary_label = _PROVIDER_DISPLAY_NAMES.get(primary_raw, primary_raw or "主源")
+    err_blob = " ".join(provider_errors)
+    if "CircuitBreakerOpenError" in err_blob:
+        reason = f"{primary_label}限流冷却中"
+    elif "Push2RateLimitError" in err_blob or "429" in err_blob or "限流" in err_blob:
+        reason = f"{primary_label}触发限流"
+    elif "Timeout" in err_blob or "timed out" in err_blob.lower():
+        reason = f"{primary_label}请求超时"
+    else:
+        reason = f"{primary_label}暂不可用"
+
+    fallback_labels = [_PROVIDER_DISPLAY_NAMES.get(p, p) for p in used_providers]
+    fallback_str = "/".join(fallback_labels) if fallback_labels else "备用源"
+    return f"（{reason}，已自动降级切换{fallback_str}）"
 
 
 def _utcnow() -> datetime:
@@ -83,12 +117,29 @@ def _resolve_target_a_shares(
     return list(db.scalars(stmt).all())
 
 
+def _safe_progress(
+    cb: ProgressCallback | None,
+    completed: int,
+    total: int,
+    success: int,
+    current_item: str | None,
+    provider: str,
+) -> None:
+    if cb is None:
+        return
+    try:
+        cb(completed, total, success, current_item, provider)
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Sync progress callback ignored error: %s", exc)
+
+
 def sync_market_snapshots(
     db: Session,
     *,
     theme_slug: str | None = None,
     stock_codes: Sequence[str] | None = None,
     providers: Sequence[MarketDataProvider] | None = None,
+    progress_callback: ProgressCallback | None = None,
 ) -> SyncLogOut:
     """Sync latest A-share daily quotes & valuations using multi-source fallback."""
     if not _MARKET_SYNC_LOCK.acquire(blocking=False):
@@ -99,6 +150,7 @@ def sync_market_snapshots(
             theme_slug=theme_slug,
             stock_codes=stock_codes,
             providers=providers,
+            progress_callback=progress_callback,
         )
     finally:
         _MARKET_SYNC_LOCK.release()
@@ -110,46 +162,75 @@ def _sync_market_snapshots_impl(
     theme_slug: str | None = None,
     stock_codes: Sequence[str] | None = None,
     providers: Sequence[MarketDataProvider] | None = None,
+    progress_callback: ProgressCallback | None = None,
 ) -> SyncLogOut:
     started_at = _utcnow()
     entities = _resolve_target_a_shares(db, theme_slug=theme_slug, stock_codes=stock_codes)
     code_to_entity = {e.stock_code: e for e in entities if e.stock_code}
     all_codes = list(code_to_entity.keys())
+    total_count = len(all_codes)
+
+    _safe_progress(progress_callback, 0, total_count, 0, "正在连接行情数据源...", "")
 
     provider_list = list(providers) if providers is not None else default_market_providers()
     fetched: dict[str, MarketQuoteRecord] = {}
     used_providers: list[str] = []
     provider_errors: list[str] = []
+    failed_provider_names: list[str] = []
 
     remaining = list(all_codes)
     for provider in provider_list:
         if not remaining:
             break
+        _safe_progress(
+            progress_callback,
+            len(fetched),
+            total_count,
+            len(fetched),
+            f"正在拉取行情（{provider.name}）",
+            ",".join(used_providers),
+        )
         try:
             batch = provider.fetch_quotes(remaining)
         except Exception as exc:
             err_msg = f"{provider.name}: {type(exc).__name__}({exc})"
             logger.warning("Market provider failed: %s", err_msg)
             provider_errors.append(err_msg)
+            failed_provider_names.append(provider.name)
             continue
 
         matched_here = 0
         for code in list(remaining):
             rec = batch.get(code)
             if rec is not None:
+                if failed_provider_names and not rec.fallback_from:
+                    rec.fallback_from = failed_provider_names[0]
                 fetched[code] = rec
                 remaining.remove(code)
                 matched_here += 1
         if matched_here > 0:
             used_providers.append(provider.name)
+        elif remaining:
+            failed_provider_names.append(provider.name)
 
     success_count = 0
     failed_items: list[str] = []
+    provider_label = ",".join(used_providers) if used_providers else "none"
 
-    for code, ent in code_to_entity.items():
+    for idx, (code, ent) in enumerate(code_to_entity.items(), start=1):
         rec = fetched.get(code)
         if rec is None:
             failed_items.append(code)
+            # Mark most recent cached snapshot as stale when live refresh misses this stock
+            latest_cached = db.scalar(
+                select(MarketSnapshot)
+                .where(MarketSnapshot.entity_id == ent.id)
+                .order_by(MarketSnapshot.trade_date.desc())
+                .limit(1)
+            )
+            if latest_cached is not None:
+                latest_cached.is_stale = True
+            _safe_progress(progress_callback, idx, total_count, success_count, f"{ent.name}（未命中）", provider_label)
             continue
 
         close_price = clean_float(rec.close_price, allow_negative=False, allow_zero=False, round_digits=2)
@@ -157,6 +238,10 @@ def _sync_market_snapshots_impl(
         total_mv = clean_float(rec.total_mv, allow_negative=False, allow_zero=False, round_digits=2)
         pe_ttm = clean_float(rec.pe_ttm, allow_negative=False, allow_zero=False, round_digits=2)
         pb = clean_float(rec.pb, allow_negative=False, allow_zero=False, round_digits=2)
+        turnover_rate = clean_float(rec.turnover_rate, allow_negative=False, allow_zero=True, round_digits=2)
+        amount = clean_float(rec.amount, allow_negative=False, allow_zero=True, round_digits=2)
+        circ_mv = clean_float(rec.circ_mv, allow_negative=False, allow_zero=False, round_digits=2)
+        main_net_inflow = clean_float(rec.main_net_inflow, allow_negative=True, allow_zero=True, round_digits=2)
 
         existing = db.scalar(
             select(MarketSnapshot).where(
@@ -167,9 +252,23 @@ def _sync_market_snapshots_impl(
         if existing is not None:
             existing.close_price = close_price
             existing.pct_chg = pct_chg
-            existing.total_mv = total_mv
-            existing.pe_ttm = pe_ttm
-            existing.pb = pb
+            if total_mv is not None:
+                existing.total_mv = total_mv
+            if pe_ttm is not None or rec.data_source != "akshare_sina":
+                existing.pe_ttm = pe_ttm
+            if pb is not None or rec.data_source != "akshare_sina":
+                existing.pb = pb
+            if turnover_rate is not None:
+                existing.turnover_rate = turnover_rate
+            if amount is not None:
+                existing.amount = amount
+            if circ_mv is not None:
+                existing.circ_mv = circ_mv
+            if main_net_inflow is not None:
+                existing.main_net_inflow = main_net_inflow
+            existing.provider_timestamp = rec.provider_timestamp
+            existing.is_stale = bool(rec.is_stale)
+            existing.fallback_from = rec.fallback_from
             existing.data_source = rec.data_source
             existing.updated_at = _utcnow()
         else:
@@ -182,12 +281,20 @@ def _sync_market_snapshots_impl(
                     total_mv=total_mv,
                     pe_ttm=pe_ttm,
                     pb=pb,
+                    turnover_rate=turnover_rate,
+                    amount=amount,
+                    circ_mv=circ_mv,
+                    main_net_inflow=main_net_inflow,
+                    provider_timestamp=rec.provider_timestamp,
+                    is_stale=bool(rec.is_stale),
+                    fallback_from=rec.fallback_from,
                     data_source=rec.data_source,
                 )
             )
         success_count += 1
+        if idx == total_count or idx % 5 == 0:
+            _safe_progress(progress_callback, idx, total_count, success_count, ent.name, provider_label)
 
-    total_count = len(all_codes)
     if total_count == 0:
         status = "SUCCESS"
         message = "未找到可同步的 A 股标的"
@@ -195,7 +302,7 @@ def _sync_market_snapshots_impl(
         status = "SUCCESS"
         message = f"成功同步 {success_count}/{total_count} 家 A 股行情与估值"
         if provider_errors:
-            message += f"（已自动降级，主源异常：{provider_errors[0][:80]}）"
+            message += _summarize_fallback_toast(failed_provider_names, provider_errors, used_providers)
     elif success_count > 0:
         status = "PARTIAL"
         message = f"部分同步完成：{success_count}/{total_count} 成功，{len(failed_items)} 家待重试"
@@ -210,7 +317,7 @@ def _sync_market_snapshots_impl(
         total_count=total_count,
         success_count=success_count,
         failed_items_json=json.dumps(failed_items, ensure_ascii=False),
-        provider_used=",".join(used_providers) if used_providers else "none",
+        provider_used=provider_label,
         started_at=started_at,
         finished_at=_utcnow(),
         message=message,
@@ -259,6 +366,7 @@ def sync_financial_reports(
     providers: Sequence[FinancialDataProvider] | None = None,
     delay_seconds: float | None = None,
     max_retries: int = 1,
+    progress_callback: ProgressCallback | None = None,
 ) -> SyncLogOut:
     """Sync latest 4 quarterly + 3 annual reports per stock with isolation and manual_override lock."""
     if not _FINANCIALS_SYNC_LOCK.acquire(blocking=False):
@@ -271,6 +379,7 @@ def sync_financial_reports(
             providers=providers,
             delay_seconds=delay_seconds,
             max_retries=max_retries,
+            progress_callback=progress_callback,
         )
     finally:
         _FINANCIALS_SYNC_LOCK.release()
@@ -284,9 +393,11 @@ def _sync_financial_reports_impl(
     providers: Sequence[FinancialDataProvider] | None = None,
     delay_seconds: float | None = None,
     max_retries: int = 1,
+    progress_callback: ProgressCallback | None = None,
 ) -> SyncLogOut:
     started_at = _utcnow()
     entities = _resolve_target_a_shares(db, theme_slug=theme_slug, stock_codes=stock_codes)
+    total_count = len(entities)
     provider_list = list(providers) if providers is not None else default_financial_providers()
     effective_delay = financial_sync_delay_seconds() if delay_seconds is None else max(0.0, delay_seconds)
     retry_backoff_base = 0.4 if effective_delay > 0 else 0.0
@@ -297,6 +408,8 @@ def _sync_financial_reports_impl(
     used_providers: list[str] = []
     errors_preview: list[str] = []
 
+    _safe_progress(progress_callback, 0, total_count, 0, "准备同步财报...", "")
+
     for idx, ent in enumerate(entities):
         code = ent.stock_code
         if not code:
@@ -304,6 +417,15 @@ def _sync_financial_reports_impl(
 
         if idx > 0 and effective_delay > 0:
             time.sleep(effective_delay)
+
+        _safe_progress(
+            progress_callback,
+            idx,
+            total_count,
+            success_count,
+            f"{ent.name} ({code})",
+            ",".join(used_providers),
+        )
 
         records, used_provider, err = _fetch_stock_financials_with_fallback(
             code,
@@ -315,6 +437,14 @@ def _sync_financial_reports_impl(
             failed_items.append(code)
             if err and len(errors_preview) < 3:
                 errors_preview.append(f"{code}: {err[:80]}")
+            _safe_progress(
+                progress_callback,
+                idx + 1,
+                total_count,
+                success_count,
+                f"{ent.name}（失败）",
+                ",".join(used_providers),
+            )
             continue
 
         if used_provider not in used_providers:
@@ -363,8 +493,15 @@ def _sync_financial_reports_impl(
 
         db.commit()
         success_count += 1
+        _safe_progress(
+            progress_callback,
+            idx + 1,
+            total_count,
+            success_count,
+            f"{ent.name} ({code})",
+            ",".join(used_providers),
+        )
 
-    total_count = len(entities)
     if total_count == 0:
         status = "SUCCESS"
         message = "未找到可同步财报的 A 股标的"

@@ -1,50 +1,86 @@
-"""Multi-source fallback data providers for A-share quotes and financial reports.
+"""Multi-source fallback data providers for A-share quotes, industry resolution, and financial reports.
 
-Design principles (docs/SPEC.md Section 4.1):
-- Market quotes: AkShare Eastmoney batch -> Tencent batch quote -> Sina quote
-- Financial reports: AkShare Eastmoney (quarterly + annual + fast R&D) -> AkShare Sina abstract -> Baostock
+Design principles (docs/SPEC.md Section 4.1 & M6 upgrades):
+- Market quotes: AkShare Eastmoney batch (subprocess-guarded + circuit breaker)
+  -> Tencent batch quote (throttled Session, chunked 50/req, with turnover/amount/circ_mv)
+  -> Sina quote (throttled Session)
+- Industry resolution: Eastmoney slist (spt=1, throttled Session) with graceful None fallback
+- Financial reports: AkShare Eastmoney (quarterly + annual + throttled R&D fetch)
+  -> AkShare Sina abstract -> Baostock (skipping BSE)
 - Strict numeric sanitization: NaN / Inf / empty strings / negative PE or PB -> None
-- Respects BYPASS_PROXY_FOR_CN_DATA via cn_data_network_context()
+- NFKC stock name normalization ("京东方Ａ" -> "京东方A", "五 粮 液" -> "五粮液")
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import datetime, timedelta, timezone
 import logging
 import math
+import multiprocessing
 import time
 from typing import Any, Protocol
+import unicodedata
 
-import requests
-
-from ..config import cn_data_network_context
+from ..config import (
+    akshare_full_market_timeout_seconds,
+    bypass_proxy_for_cn_data,
+    cn_data_network_context,
+)
+from .http_client import (
+    CircuitBreakerOpenError,
+    get_circuit_breaker,
+    record_provider_run,
+    reset_http_runtime_state,
+    throttled_get,
+    throttled_get_json,
+)
 
 logger = logging.getLogger(__name__)
 
-# In-memory cooldown when Eastmoney push2 explicitly reports IP rate limiting
-_EM_SPOT_COOLDOWN_UNTIL: float = 0.0
-_EM_SPOT_COOLDOWN_SECONDS: float = 300.0
+_CN_TZ = timezone(timedelta(hours=8))
+
+
+def _cn_today_iso() -> str:
+    return datetime.now(_CN_TZ).date().isoformat()
+
+
+def _cn_current_year() -> int:
+    return datetime.now(_CN_TZ).year
 
 
 def reset_provider_cooldowns() -> None:
-    """Reset runtime cooldown flags (primarily used by tests)."""
-    global _EM_SPOT_COOLDOWN_UNTIL
-    _EM_SPOT_COOLDOWN_UNTIL = 0.0
+    """Reset runtime cooldowns, throttles, and circuit breakers (primarily used by tests)."""
+    reset_http_runtime_state()
+
+
+def normalize_stock_name(name: str | None) -> str:
+    """Apply NFKC width normalization and strip embedded whitespace (e.g. '京东方Ａ' -> '京东方A')."""
+    if not name:
+        return ""
+    return "".join(unicodedata.normalize("NFKC", str(name)).split())
 
 
 def stock_code_to_market_prefix(stock_code: str) -> str:
     code = stock_code.strip()
+    if code.startswith(("4", "8", "92")):
+        return "bj"
     if code.startswith(("6", "9")):
         return "sh"
-    if code.startswith(("4", "8")):
-        return "bj"
     return "sz"
 
 
 def stock_code_to_secucode(stock_code: str) -> str:
     prefix = stock_code_to_market_prefix(stock_code).upper()
     return f"{stock_code.strip()}.{prefix}"
+
+
+def stock_code_to_em_secid(stock_code: str) -> str:
+    """Map 6-digit A-share code to Eastmoney secid ('1.600519' for SH, '0.000034' for SZ/BJ)."""
+    code = stock_code.strip()
+    prefix = stock_code_to_market_prefix(code)
+    market_num = "1" if prefix == "sh" else "0"
+    return f"{market_num}.{code}"
 
 
 def clean_float(
@@ -113,6 +149,18 @@ def _normalize_date_str(raw_date: Any) -> str | None:
     return None
 
 
+def _format_tencent_timestamp(raw_ts: str) -> tuple[str, str | None]:
+    ts = raw_ts.strip()
+    if len(ts) >= 14 and ts[:14].isdigit():
+        trade_date = f"{ts[:4]}-{ts[4:6]}-{ts[6:8]}"
+        provider_ts = f"{trade_date} {ts[8:10]}:{ts[10:12]}:{ts[12:14]}"
+        return trade_date, provider_ts
+    if len(ts) >= 8 and ts[:8].isdigit():
+        trade_date = f"{ts[:4]}-{ts[4:6]}-{ts[6:8]}"
+        return trade_date, trade_date
+    return _cn_today_iso(), None
+
+
 @dataclass(slots=True)
 class MarketQuoteRecord:
     stock_code: str
@@ -123,6 +171,13 @@ class MarketQuoteRecord:
     pe_ttm: float | None  # positive only, else None
     pb: float | None  # positive only, else None
     data_source: str
+    turnover_rate: float | None = None  # %
+    amount: float | None = None  # 亿元
+    circ_mv: float | None = None  # 亿元
+    main_net_inflow: float | None = None  # 亿元
+    provider_timestamp: str | None = None
+    is_stale: bool = False
+    fallback_from: str | None = None
 
 
 @dataclass(slots=True)
@@ -155,58 +210,197 @@ class FinancialDataProvider(Protocol):
         ...
 
 
+def _akshare_spot_em_worker(conn: Any, target_codes: list[str], bypass_proxy: bool) -> None:
+    """Isolated subprocess worker for full-market AkShare Eastmoney spot pull."""
+    try:
+        import akshare as ak
+
+        with cn_data_network_context(force_bypass=bypass_proxy):
+            df = ak.stock_zh_a_spot_em()
+
+        if df is None or df.empty or "代码" not in df.columns:
+            conn.send((True, []))
+            return
+
+        target_set = set(target_codes)
+        sub = df[df["代码"].astype(str).isin(target_set)]
+        rows: list[dict[str, Any]] = []
+        for _, row in sub.iterrows():
+            rows.append(
+                {
+                    "code": str(row["代码"]).strip(),
+                    "close_price": row.get("最新价"),
+                    "pct_chg": row.get("涨跌幅"),
+                    "total_mv": row.get("总市值"),
+                    "circ_mv": row.get("流通市值"),
+                    "pe_ttm": row.get("市盈率-动态"),
+                    "pb": row.get("市净率"),
+                    "turnover_rate": row.get("换手率"),
+                    "amount": row.get("成交额"),
+                }
+            )
+        conn.send((True, rows))
+    except BaseException as exc:  # noqa: BLE001
+        try:
+            conn.send((False, f"{type(exc).__name__}: {exc}"))
+        except BaseException:  # noqa: BLE001
+            pass
+    finally:
+        conn.close()
+
+
+def _fetch_em_spot_rows_with_timeout(target_codes: list[str], timeout_seconds: float) -> list[dict[str, Any]]:
+    """Run full-market AkShare spot pull in a spawn subprocess with hard timeout & reap."""
+    ctx = multiprocessing.get_context("spawn")
+    parent_conn, child_conn = ctx.Pipe(duplex=False)
+    proc = ctx.Process(
+        target=_akshare_spot_em_worker,
+        args=(child_conn, target_codes, bypass_proxy_for_cn_data()),
+        name="sectorvein-em-spot",
+        daemon=True,
+    )
+    proc.start()
+    child_conn.close()
+    try:
+        if not parent_conn.poll(timeout_seconds):
+            proc.terminate()
+            proc.join(1.5)
+            if proc.is_alive():
+                proc.kill()
+                proc.join(1.0)
+            raise TimeoutError(f"Eastmoney full-market spot pull exceeded {timeout_seconds:.0f}s hard timeout")
+        try:
+            ok, payload = parent_conn.recv()
+        except EOFError as exc:
+            raise RuntimeError("Eastmoney spot subprocess terminated without payload") from exc
+    finally:
+        parent_conn.close()
+        if proc.is_alive():
+            proc.terminate()
+            proc.join(1.0)
+            if proc.is_alive():
+                proc.kill()
+                proc.join(0.5)
+
+    if not ok:
+        raise RuntimeError(str(payload))
+    return payload
+
+
 class AkShareEastmoneyMarketProvider:
     """Primary batch A-share market quote provider using AkShare Eastmoney spot endpoint."""
 
     name = "akshare_em"
+    host_key = "eastmoney_spot"
 
     def fetch_quotes(self, stock_codes: list[str]) -> dict[str, MarketQuoteRecord]:
-        global _EM_SPOT_COOLDOWN_UNTIL
         if not stock_codes:
             return {}
-        now = time.monotonic()
-        if now < _EM_SPOT_COOLDOWN_UNTIL:
-            raise RuntimeError("Eastmoney push2 spot endpoint is in rate-limit cooldown")
 
-        import akshare as ak
+        cb = get_circuit_breaker(self.host_key)
+        if not cb.allow_request():
+            err = CircuitBreakerOpenError(self.host_key, cb.retry_after_seconds())
+            record_provider_run(host_key=self.host_key, operation="spot_em", success=False, latency_ms=0, error=err)
+            raise err
 
-        target_set = {c.strip() for c in stock_codes}
+        target_list = sorted({c.strip() for c in stock_codes if c and c.strip()})
+        t0 = time.monotonic()
         try:
-            with cn_data_network_context():
-                df = ak.stock_zh_a_spot_em()
+            rows = _fetch_em_spot_rows_with_timeout(target_list, akshare_full_market_timeout_seconds())
         except Exception as exc:
+            elapsed_ms = int((time.monotonic() - t0) * 1000)
             msg = str(exc)
-            if "RateLimit" in type(exc).__name__ or "限流" in msg:
-                _EM_SPOT_COOLDOWN_UNTIL = time.monotonic() + _EM_SPOT_COOLDOWN_SECONDS
+            is_limit = "RateLimit" in msg or "限流" in msg or isinstance(exc, TimeoutError)
+            cb.record_failure(msg, force_open=is_limit)
+            record_provider_run(
+                host_key=self.host_key,
+                operation="spot_em",
+                success=False,
+                latency_ms=elapsed_ms,
+                error=exc,
+            )
             raise
 
-        if df is None or df.empty or "代码" not in df.columns:
-            return {}
+        elapsed_ms = int((time.monotonic() - t0) * 1000)
+        cb.record_success()
+        record_provider_run(host_key=self.host_key, operation="spot_em", success=True, latency_ms=elapsed_ms)
 
-        trade_date = date.today().isoformat()
-        sub = df[df["代码"].astype(str).isin(target_set)]
+        trade_date = _cn_today_iso()
+        provider_ts = datetime.now(_CN_TZ).strftime("%Y-%m-%d %H:%M:%S")
         results: dict[str, MarketQuoteRecord] = {}
-        for _, row in sub.iterrows():
-            code = str(row["代码"]).strip()
-            mv_raw = clean_float(row.get("总市值"), allow_negative=False, allow_zero=False)
-            total_mv = round(mv_raw / 1e8, 2) if mv_raw is not None else None
+        for row in rows:
+            code = str(row["code"]).strip()
+            mv_raw = clean_float(row.get("total_mv"), allow_negative=False, allow_zero=False)
+            circ_raw = clean_float(row.get("circ_mv"), allow_negative=False, allow_zero=False)
+            amt_raw = clean_float(row.get("amount"), allow_negative=False, allow_zero=True)
             results[code] = MarketQuoteRecord(
                 stock_code=code,
                 trade_date=trade_date,
-                close_price=clean_float(row.get("最新价"), allow_negative=False, allow_zero=False, round_digits=2),
-                pct_chg=clean_float(row.get("涨跌幅"), allow_negative=True, round_digits=2),
-                total_mv=total_mv,
-                pe_ttm=clean_float(row.get("市盈率-动态"), allow_negative=False, allow_zero=False, round_digits=2),
-                pb=clean_float(row.get("市净率"), allow_negative=False, allow_zero=False, round_digits=2),
+                close_price=clean_float(row.get("close_price"), allow_negative=False, allow_zero=False, round_digits=2),
+                pct_chg=clean_float(row.get("pct_chg"), allow_negative=True, round_digits=2),
+                total_mv=round(mv_raw / 1e8, 2) if mv_raw is not None else None,
+                pe_ttm=clean_float(row.get("pe_ttm"), allow_negative=False, allow_zero=False, round_digits=2),
+                pb=clean_float(row.get("pb"), allow_negative=False, allow_zero=False, round_digits=2),
+                turnover_rate=clean_float(row.get("turnover_rate"), allow_negative=False, round_digits=2),
+                amount=round(amt_raw / 1e8, 2) if amt_raw is not None else None,
+                circ_mv=round(circ_raw / 1e8, 2) if circ_raw is not None else None,
+                provider_timestamp=provider_ts,
                 data_source=self.name,
             )
         return results
 
 
+def _parse_tencent_quote_line(line: str, data_source: str = "tencent_qt") -> tuple[str | None, MarketQuoteRecord | None]:
+    stripped = line.strip()
+    if '="' not in stripped or "~" not in stripped:
+        return None, None
+    payload = stripped.split('="', 1)[1].rstrip('";')
+    parts = payload.split("~")
+    if len(parts) < 47:
+        return None, None
+    code = parts[2].strip()
+    if not code:
+        return None, None
+
+    name = normalize_stock_name(parts[1]) or None
+    trade_date, provider_ts = _format_tencent_timestamp(parts[30] if len(parts) > 30 else "")
+
+    close_price = clean_float(parts[3], allow_negative=False, allow_zero=False, round_digits=2)
+    if close_price is None:
+        close_price = clean_float(parts[4], allow_negative=False, allow_zero=False, round_digits=2)
+
+    pct_chg = clean_float(parts[32], allow_negative=True, round_digits=2)
+    # Field 37 is turnover in 万元 (10,000 CNY); convert to 亿元 (/ 10000)
+    amount_wan = clean_float(parts[37], allow_negative=False, allow_zero=True)
+    amount_yi = round(amount_wan / 10000.0, 2) if amount_wan is not None else None
+    turnover_rate = clean_float(parts[38], allow_negative=False, allow_zero=True, round_digits=2)
+    pe_ttm = clean_float(parts[39], allow_negative=False, allow_zero=False, round_digits=2)
+    circ_mv = clean_float(parts[44], allow_negative=False, allow_zero=False, round_digits=2)
+    total_mv = clean_float(parts[45], allow_negative=False, allow_zero=False, round_digits=2)
+    pb = clean_float(parts[46], allow_negative=False, allow_zero=False, round_digits=2)
+
+    record = MarketQuoteRecord(
+        stock_code=code,
+        trade_date=trade_date,
+        close_price=close_price,
+        pct_chg=pct_chg,
+        total_mv=total_mv,
+        pe_ttm=pe_ttm,
+        pb=pb,
+        turnover_rate=turnover_rate,
+        amount=amount_yi,
+        circ_mv=circ_mv,
+        provider_timestamp=provider_ts,
+        data_source=data_source,
+    )
+    return name, record
+
+
 class TencentQuoteMarketProvider:
-    """Fast & resilient batch A-share quote fallback using Tencent qt.gtimg.cn (auto-chunked for 50+ stocks)."""
+    """Fast & resilient batch A-share quote provider using Tencent qt.gtimg.cn (auto-chunked 50/req)."""
 
     name = "tencent_qt"
+    host_key = "tencent_qt"
     CHUNK_SIZE = 50
 
     def fetch_quotes(self, stock_codes: list[str]) -> dict[str, MarketQuoteRecord]:
@@ -214,119 +408,92 @@ class TencentQuoteMarketProvider:
             return {}
 
         results: dict[str, MarketQuoteRecord] = {}
-        with cn_data_network_context():
-            for i in range(0, len(stock_codes), self.CHUNK_SIZE):
-                chunk = stock_codes[i : i + self.CHUNK_SIZE]
-                symbols = [f"{stock_code_to_market_prefix(c)}{c.strip()}" for c in chunk]
-                url = f"https://qt.gtimg.cn/q={','.join(symbols)}"
-                resp = requests.get(
-                    url,
-                    timeout=10,
-                    headers={"User-Agent": "Mozilla/5.0", "Referer": "https://gu.qq.com/"},
-                )
-                resp.raise_for_status()
-
-                for line in resp.text.splitlines():
-                    line = line.strip()
-                    if '="' not in line or "~" not in line:
-                        continue
-                    payload = line.split('="', 1)[1].rstrip('";')
-                    parts = payload.split("~")
-                    if len(parts) < 47:
-                        continue
-                    code = parts[2].strip()
-                    if not code:
-                        continue
-
-                    raw_ts = parts[30].strip() if len(parts) > 30 else ""
-                    if len(raw_ts) >= 8 and raw_ts[:8].isdigit():
-                        trade_date = f"{raw_ts[:4]}-{raw_ts[4:6]}-{raw_ts[6:8]}"
-                    else:
-                        trade_date = date.today().isoformat()
-
-                    close_price = clean_float(parts[3], allow_negative=False, allow_zero=False, round_digits=2)
-                    if close_price is None:
-                        close_price = clean_float(parts[4], allow_negative=False, allow_zero=False, round_digits=2)
-
-                    pct_chg = clean_float(parts[32], allow_negative=True, round_digits=2)
-                    pe_ttm = clean_float(parts[39], allow_negative=False, allow_zero=False, round_digits=2)
-                    total_mv = clean_float(parts[45], allow_negative=False, allow_zero=False, round_digits=2)
-                    pb = clean_float(parts[46], allow_negative=False, allow_zero=False, round_digits=2)
-
-                    results[code] = MarketQuoteRecord(
-                        stock_code=code,
-                        trade_date=trade_date,
-                        close_price=close_price,
-                        pct_chg=pct_chg,
-                        total_mv=total_mv,
-                        pe_ttm=pe_ttm,
-                        pb=pb,
-                        data_source=self.name,
-                    )
+        for i in range(0, len(stock_codes), self.CHUNK_SIZE):
+            chunk = stock_codes[i : i + self.CHUNK_SIZE]
+            symbols = [f"{stock_code_to_market_prefix(c)}{c.strip()}" for c in chunk]
+            url = f"https://qt.gtimg.cn/q={','.join(symbols)}"
+            resp = throttled_get(
+                url,
+                host_key=self.host_key,
+                operation="tencent_batch_quote",
+                headers={"Referer": "https://gu.qq.com/"},
+                timeout=(5.0, 10.0),
+            )
+            for line in resp.text.splitlines():
+                _name, rec = _parse_tencent_quote_line(line, data_source=self.name)
+                if rec is not None:
+                    results[rec.stock_code] = rec
         return results
 
 
 class SinaQuoteMarketProvider:
-    """Secondary fallback for price & pct_chg via Sina HQ quote API (auto-chunked)."""
+    """Secondary fallback for price, pct_chg & amount via Sina HQ quote API (auto-chunked)."""
 
     name = "akshare_sina"
+    host_key = "sina_hq"
     CHUNK_SIZE = 50
 
     def fetch_quotes(self, stock_codes: list[str]) -> dict[str, MarketQuoteRecord]:
         if not stock_codes:
             return {}
         results: dict[str, MarketQuoteRecord] = {}
-        with cn_data_network_context():
-            for i in range(0, len(stock_codes), self.CHUNK_SIZE):
-                chunk = stock_codes[i : i + self.CHUNK_SIZE]
-                symbols = [f"{stock_code_to_market_prefix(c)}{c.strip()}" for c in chunk]
-                url = f"https://hq.sinajs.cn/list={','.join(symbols)}"
-                resp = requests.get(
-                    url,
-                    timeout=10,
-                    headers={"User-Agent": "Mozilla/5.0", "Referer": "https://finance.sina.com.cn"},
-                )
-                resp.raise_for_status()
+        for i in range(0, len(stock_codes), self.CHUNK_SIZE):
+            chunk = stock_codes[i : i + self.CHUNK_SIZE]
+            symbols = [f"{stock_code_to_market_prefix(c)}{c.strip()}" for c in chunk]
+            url = f"https://hq.sinajs.cn/list={','.join(symbols)}"
+            resp = throttled_get(
+                url,
+                host_key=self.host_key,
+                operation="sina_batch_quote",
+                headers={"Referer": "https://finance.sina.com.cn"},
+                timeout=(5.0, 10.0),
+            )
 
-                for line in resp.text.splitlines():
-                    if '="' not in line:
-                        continue
-                    lhs, rhs = line.split('="', 1)
-                    code = lhs.split("_")[-1][2:]
-                    parts = rhs.rstrip('";').split(",")
-                    if len(parts) < 32 or not code:
-                        continue
-                    prev_close = clean_float(parts[2], allow_negative=False, allow_zero=False)
-                    price = clean_float(parts[3], allow_negative=False, allow_zero=False, round_digits=2) or prev_close
-                    pct_chg = None
-                    if price is not None and prev_close:
-                        pct_chg = round((price - prev_close) / prev_close * 100.0, 2)
-                    trade_date = parts[30].strip() if len(parts[30].strip()) == 10 else date.today().isoformat()
-                    results[code] = MarketQuoteRecord(
-                        stock_code=code,
-                        trade_date=trade_date,
-                        close_price=price,
-                        pct_chg=pct_chg,
-                        total_mv=None,
-                        pe_ttm=None,
-                        pb=None,
-                        data_source=self.name,
-                    )
+            for line in resp.text.splitlines():
+                if '="' not in line:
+                    continue
+                lhs, rhs = line.split('="', 1)
+                code = lhs.split("_")[-1][2:]
+                parts = rhs.rstrip('";').split(",")
+                if len(parts) < 32 or not code:
+                    continue
+                prev_close = clean_float(parts[2], allow_negative=False, allow_zero=False)
+                price = clean_float(parts[3], allow_negative=False, allow_zero=False, round_digits=2) or prev_close
+                pct_chg = None
+                if price is not None and prev_close:
+                    pct_chg = round((price - prev_close) / prev_close * 100.0, 2)
+                amount_yuan = clean_float(parts[9], allow_negative=False, allow_zero=True)
+                amount_yi = round(amount_yuan / 1e8, 2) if amount_yuan is not None else None
+                date_part = parts[30].strip()
+                time_part = parts[31].strip()
+                trade_date = date_part if len(date_part) == 10 else _cn_today_iso()
+                provider_ts = f"{trade_date} {time_part}" if len(time_part) == 8 else trade_date
+                results[code] = MarketQuoteRecord(
+                    stock_code=code,
+                    trade_date=trade_date,
+                    close_price=price,
+                    pct_chg=pct_chg,
+                    total_mv=None,
+                    pe_ttm=None,
+                    pb=None,
+                    amount=amount_yi,
+                    provider_timestamp=provider_ts,
+                    data_source=self.name,
+                )
         return results
 
 
 class EastmoneyFinancialProvider:
-    """Primary financial provider using Eastmoney single-quarter + annual indicators + fast R&D fetch."""
+    """Primary financial provider using Eastmoney single-quarter + annual indicators + throttled R&D fetch."""
 
     name = "akshare_em"
 
     def _fetch_rd_expense_map(self, stock_code: str, report_dates: list[str]) -> dict[str, float]:
-        """Fetch cumulative RESEARCH_EXPENSE (元) for selected report dates in one lightweight call."""
+        """Fetch cumulative RESEARCH_EXPENSE (元) for selected report dates via throttled Session."""
         if not report_dates:
             return {}
         symbol_upper = f"{stock_code_to_market_prefix(stock_code).upper()}{stock_code}"
         unique_dates = sorted(set(report_dates), reverse=True)
-        # Also include prior quarters in the same year so we can compute single-quarter R&D
         expanded_dates: set[str] = set(unique_dates)
         for d in unique_dates:
             year = d[:4]
@@ -341,30 +508,27 @@ class EastmoneyFinancialProvider:
 
         rd_map: dict[str, float] = {}
         try:
-            with cn_data_network_context():
-                # Chunk 5 dates per call as expected by Eastmoney lrbAjaxNew
-                for i in range(0, min(len(date_list), 15), 5):
-                    chunk = ",".join(date_list[i : i + 5])
-                    resp = requests.get(
-                        "https://emweb.securities.eastmoney.com/PC_HSF10/NewFinanceAnalysis/lrbAjaxNew",
-                        params={
-                            "companyType": "4",
-                            "reportDateType": "0",
-                            "reportType": "1",
-                            "code": symbol_upper,
-                            "dates": chunk,
-                        },
-                        timeout=8,
-                        headers={"User-Agent": "Mozilla/5.0"},
-                    )
-                    if resp.status_code != 200:
-                        continue
-                    data = resp.json().get("data") or []
-                    for item in data:
-                        d_str = _normalize_date_str(item.get("REPORT_DATE"))
-                        rd_val = clean_float(item.get("RESEARCH_EXPENSE"), allow_negative=False)
-                        if d_str and rd_val is not None:
-                            rd_map[d_str] = rd_val
+            for i in range(0, min(len(date_list), 15), 5):
+                chunk = ",".join(date_list[i : i + 5])
+                payload = throttled_get_json(
+                    "https://emweb.securities.eastmoney.com/PC_HSF10/NewFinanceAnalysis/lrbAjaxNew",
+                    host_key="eastmoney_emweb",
+                    operation="em_rd_expense",
+                    params={
+                        "companyType": "4",
+                        "reportDateType": "0",
+                        "reportType": "1",
+                        "code": symbol_upper,
+                        "dates": chunk,
+                    },
+                    timeout=(5.0, 8.0),
+                )
+                data = (payload.get("data") or []) if isinstance(payload, dict) else []
+                for item in data:
+                    d_str = _normalize_date_str(item.get("REPORT_DATE"))
+                    rd_val = clean_float(item.get("RESEARCH_EXPENSE"), allow_negative=False)
+                    if d_str and rd_val is not None:
+                        rd_map[d_str] = rd_val
         except Exception as exc:
             logger.debug("Optional R&D fetch skipped for %s: %s", stock_code, exc)
         return rd_map
@@ -395,10 +559,36 @@ class EastmoneyFinancialProvider:
     def fetch_financials(self, stock_code: str) -> list[FinancialReportRecord]:
         import akshare as ak
 
+        cb = get_circuit_breaker("eastmoney_financial")
+        if not cb.allow_request():
+            raise CircuitBreakerOpenError("eastmoney_financial", cb.retry_after_seconds())
+
         secucode = stock_code_to_secucode(stock_code)
-        with cn_data_network_context():
-            df_q = ak.stock_financial_analysis_indicator_em(symbol=secucode, indicator="按单季度")
-            df_r = ak.stock_financial_analysis_indicator_em(symbol=secucode, indicator="按报告期")
+        t0 = time.monotonic()
+        try:
+            with cn_data_network_context():
+                df_q = ak.stock_financial_analysis_indicator_em(symbol=secucode, indicator="按单季度")
+                df_r = ak.stock_financial_analysis_indicator_em(symbol=secucode, indicator="按报告期")
+        except Exception as exc:
+            elapsed_ms = int((time.monotonic() - t0) * 1000)
+            cb.record_failure(str(exc))
+            record_provider_run(
+                host_key="eastmoney_financial",
+                operation="em_financial_indicator",
+                success=False,
+                latency_ms=elapsed_ms,
+                error=exc,
+            )
+            raise
+
+        elapsed_ms = int((time.monotonic() - t0) * 1000)
+        cb.record_success()
+        record_provider_run(
+            host_key="eastmoney_financial",
+            operation="em_financial_indicator",
+            success=True,
+            latency_ms=elapsed_ms,
+        )
 
         q_rows = df_q.head(4) if df_q is not None and not df_q.empty else None
         a_rows = None
@@ -535,7 +725,6 @@ class SinaFinancialProvider:
 
         records: list[FinancialReportRecord] = []
 
-        # Latest 4 single quarters
         for d in date_cols[:4]:
             period = _date_to_report_period(d, "QUARTER")
             if not period:
@@ -562,7 +751,6 @@ class SinaFinancialProvider:
                 )
             )
 
-        # Latest 3 annual periods
         annual_cols = [c for c in date_cols if c.endswith("1231")][:3]
         for d in annual_cols:
             period = _date_to_report_period(d, "ANNUAL")
@@ -592,7 +780,7 @@ class SinaFinancialProvider:
 
 
 class BaostockFinancialProvider:
-    """Third fallback financial provider using Baostock quarterly profit & growth endpoints."""
+    """Third fallback financial provider using Baostock quarterly profit endpoints."""
 
     name = "baostock"
 
@@ -603,7 +791,7 @@ class BaostockFinancialProvider:
         if prefix == "bj":
             return []
         bs_code = f"{prefix}.{stock_code}"
-        curr_year = datetime.now().year
+        curr_year = _cn_current_year()
         records: list[FinancialReportRecord] = []
 
         with cn_data_network_context():
@@ -671,49 +859,67 @@ def default_financial_providers() -> list[FinancialDataProvider]:
     ]
 
 
+def resolve_stock_industry(stock_code: str) -> str | None:
+    """Resolve an A-share stock's primary industry board via Eastmoney slist (spt=1).
+
+    Gracefully returns None on any network/throttle failure without raising.
+    """
+    code = stock_code.strip()
+    if len(code) != 6 or not code.isdigit():
+        return None
+    secid = stock_code_to_em_secid(code)
+    try:
+        payload = throttled_get_json(
+            "https://push2.eastmoney.com/api/qt/slist/get",
+            host_key="eastmoney_push2",
+            operation="resolve_industry_board",
+            params={
+                "secid": secid,
+                "spt": "1",
+                "pi": "0",
+                "pz": "20",
+                "fields": "f12,f13,f14",
+                "fltt": "2",
+                "po": "1",
+            },
+            timeout=(4.0, 6.0),
+        )
+    except Exception as exc:
+        logger.debug("Eastmoney industry board lookup failed for %s: %s", code, exc)
+        return None
+
+    data = payload.get("data") if isinstance(payload, dict) else None
+    diff = data.get("diff") if isinstance(data, dict) else None
+    rows = list(diff.values()) if isinstance(diff, dict) else (diff if isinstance(diff, list) else [])
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        if row.get("f13") in (90, "90"):
+            board_name = row.get("f14")
+            if isinstance(board_name, str) and board_name.strip() and board_name.strip() != "-":
+                return board_name.strip()
+    return None
+
+
 def lookup_stock_profile(stock_code: str) -> tuple[str | None, MarketQuoteRecord | None]:
-    """Quickly fetch an A-share stock's official short name + latest quote via Tencent qt endpoint."""
+    """Quickly fetch an A-share stock's normalized short name + latest quote via Tencent qt endpoint."""
     code = stock_code.strip()
     if len(code) != 6 or not code.isdigit():
         return None, None
     symbol = f"{stock_code_to_market_prefix(code)}{code}"
     url = f"https://qt.gtimg.cn/q={symbol}"
     try:
-        with cn_data_network_context():
-            resp = requests.get(
-                url,
-                timeout=8,
-                headers={"User-Agent": "Mozilla/5.0", "Referer": "https://gu.qq.com/"},
-            )
-            resp.raise_for_status()
+        resp = throttled_get(
+            url,
+            host_key="tencent_qt",
+            operation="stock_lookup",
+            headers={"Referer": "https://gu.qq.com/"},
+            timeout=(4.0, 8.0),
+        )
         for line in resp.text.splitlines():
-            if '="' not in line or "~" not in line:
-                continue
-            payload = line.split('="', 1)[1].rstrip('";')
-            parts = payload.split("~")
-            if len(parts) < 47:
-                continue
-            name = parts[1].strip() or None
-            raw_ts = parts[30].strip() if len(parts) > 30 else ""
-            trade_date = (
-                f"{raw_ts[:4]}-{raw_ts[4:6]}-{raw_ts[6:8]}"
-                if len(raw_ts) >= 8 and raw_ts[:8].isdigit()
-                else date.today().isoformat()
-            )
-            close_price = clean_float(parts[3], allow_negative=False, allow_zero=False, round_digits=2) or clean_float(
-                parts[4], allow_negative=False, allow_zero=False, round_digits=2
-            )
-            quote = MarketQuoteRecord(
-                stock_code=code,
-                trade_date=trade_date,
-                close_price=close_price,
-                pct_chg=clean_float(parts[32], allow_negative=True, round_digits=2),
-                total_mv=clean_float(parts[45], allow_negative=False, allow_zero=False, round_digits=2),
-                pe_ttm=clean_float(parts[39], allow_negative=False, allow_zero=False, round_digits=2),
-                pb=clean_float(parts[46], allow_negative=False, allow_zero=False, round_digits=2),
-                data_source="tencent_qt",
-            )
-            return name, quote
+            name, quote = _parse_tencent_quote_line(line, data_source="tencent_qt")
+            if quote is not None:
+                return name, quote
     except Exception as exc:
         logger.warning("Quick stock lookup failed for %s: %s", code, exc)
     return None, None

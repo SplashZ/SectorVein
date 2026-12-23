@@ -68,8 +68,11 @@
 | :--- | :--- |
 | **多板块引擎** | SQLite 多主题解耦架构（跨板块共享个股行情与财报缓存）；支持 `seed_*.json` 精校种子自动导入与按需自动生成新板块 |
 | **防资源浪费漏斗** | L1 毫秒级乱码/闲聊/别名归一化拦截 + 10 分钟正负向检索缓存 + 单任务并发锁 + 每分钟频控 + >80 股弹性选择 Top 60 / 全量 |
-| **多源自动降级同步** | 行情主源东财批量 → 自动降级腾讯分片 / 新浪；财报东财单季年报 + 研发费率 → 降级新浪 / Baostock；单股失败隔离不中断全批 |
-| **零幻觉数据门禁** | 内置 `scripts/validate_seed.py` 拦截占位符、非法股票代码、缺证据链与孤立节点，确保每家 A 股标的皆有结构化证据支撑 |
+| **多源自动降级与异步 SSE** | 行情主源东财批量 → 自动降级腾讯分片 / 新浪；财报东财单季年报 + 研发费率 → 降级新浪 / Baostock；内置分桶限速 `HostThrottle`、三态熔断 `CircuitBreaker`、SSE 实时同步进度与系统诊断弹窗 |
+| **免鉴权情报与 Pre-ST 排雷** | 抽屉 3 Tab 按需懒加载：东财券商研报 + 同花顺一致预期 EPS、个股资讯（反爬识别）、限售解禁/股东户数/主力资金流/业绩预告分红、A 股退市红线前瞻与证据时效衰减一键采纳 |
+| **批量导入与跨主题反查** | 支持剪贴板文本、多编码 CSV / `.xlsx`（保留前导零 + 魔数防伪）与可选 Vision 截图两段式审核入图；抽屉一键反查个股跨主题收录与过滤宽基伪概念后的所属外部概念 |
+| **同环节 Comps 与热力着色** | 28 位高精度 `Decimal` 机构级横向对比（中位数/P25/P75、自动剔除负分母并披露）、5 模式低饱和画布热力着色（涨跌幅/PE/资金流/绑定纯度）、`1M/3M/6M` 严格无前瞻论点复盘与 2x PNG/Markdown 研报导出 |
+| **防幻觉审计与只读 MCP** | 零 Key 1% 容差数值交叉核验 + 占位词/无出处份额拦截 + 可选 AI 草稿提取（遵守定性人工锁）；内置严格只读 6 工具 MCP stdio 服务供外部 AI 客户端安全查询 |
 | **开箱即用体验** | 顶部 `← 全部板块` 与板块下拉无缝切换、URL 与标签页标题同步、Windows 一键启停脚本 `scripts/dev.ps1` |
 
 ---
@@ -124,10 +127,39 @@ cd frontend && npm run dev
 - **OpenAPI 接口文档**：`http://127.0.0.1:8000/docs`
 
 ### 可选配置（`backend/.env`）
-复制 [backend/.env.example](backend/.env.example) 为 `backend/.env` 可按需调整：
+复制 [backend/.env.example](backend/.env.example) 为 `backend/.env` 可按需调整（**零 API Key 即可完整运行全部核心功能**）：
 - `BYPASS_PROXY_FOR_CN_DATA=true`：若本机代理导致国内财经接口断连，可开启直连；
-- `FINANCIAL_SYNC_DELAY_SECONDS=1.0`：批量同步财报时的单股礼貌间隔；
-- `ENABLE_SCHEDULER=true`：开启交易日 15:35 盘后自动同步行情。
+- `FINANCIAL_SYNC_DELAY_SECONDS=1.0` / `EASTMONEY_MIN_INTERVAL_SECONDS=0.8`：礼貌限流间隔；
+- `ENABLE_SCHEDULER=true`：开启交易日 15:35 盘后自动同步行情；
+- `BOCHA_API_KEY` / `TAVILY_API_KEY` / `SEARXNG_BASE_URL`：可选个股资讯搜索兜底；
+- `VISION_API_KEY` / `VISION_API_BASE_URL` / `VISION_MODEL`：可选截图批量导入识别；
+- `LLM_API_KEY` / `LLM_API_BASE_URL` / `LLM_MODEL`：可选 AI 研报结构化草稿提取（未配时仍免费提供 1% 容差数值防幻觉审计）。
+
+### 只读 MCP Server 接入（可选）
+SectorVein 内置严格只读的 MCP stdio 服务（暴露 `list_themes`、`get_theme_graph`、`trace_entity_paths`、`get_entity_detail`、`compare_segment_peers`、`search_sector_catalog` 6 个只读工具，零写权限、纯 `stderr` 日志）。
+
+```powershell
+# 1. 在后端虚拟环境中安装可选 MCP SDK（如需 PDF 研报解析可一并安装 pypdf）
+.\backend\.venv\Scripts\pip.exe install mcp pypdf
+
+# 2. 直接测试启动（供 Claude Desktop / Cursor / Antigravity 等 MCP 客户端调用）
+cd backend
+.\.venv\Scripts\python.exe -m app.mcp_server
+```
+
+客户端 `mcpServers` 配置示例：
+
+```json
+{
+  "mcpServers": {
+    "sectorvein-readonly": {
+      "command": "D:/Workspace/sectorVein/backend/.venv/Scripts/python.exe",
+      "args": ["-m", "app.mcp_server"],
+      "cwd": "D:/Workspace/sectorVein/backend"
+    }
+  }
+}
+```
 
 ---
 
@@ -155,19 +187,10 @@ SectorVein/
 └── docs/                        # SPEC 规格书、设计规范、验收日志与产品截图
 ```
 
-运行全套自动化测试：
+运行全套一键自动化门禁（7 关：种子自测/种子校验/AST 静态安全门禁/离线环境诊断/后端 pytest 42 项/前端 Vitest 34 项/TypeScript + Vite 构建）：
 
 ```powershell
-# 种子校验器自测与校验
-python scripts/test_validate_seed.py
-python scripts/validate_seed.py backend/data/seed_ascend.json
-
-# 后端 pytest 套件
-backend\.venv\Scripts\pytest.exe backend\tests\ -v
-
-# 前端 Vitest 单测 + TypeScript 类型检查 + 生产构建
-npm run test --prefix frontend
-npm run build --prefix frontend
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify_all.ps1
 ```
 
 ---

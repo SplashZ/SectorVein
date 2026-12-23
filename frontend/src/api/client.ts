@@ -1,22 +1,41 @@
 import type {
+  AdoptEvidencePayload,
+  AdoptEvidenceResponse,
+  AiApplyDraftResponse,
+  AiCapabilities,
+  AiExtractedDraft,
+  AiExtractResponse,
+  AsyncSyncTask,
+  BulkImportCommitPayload,
+  BulkImportCommitResponse,
+  BulkImportPreviewResponse,
   CatalogListResponse,
   CatalogRefreshResponse,
   EntityCreatePayload,
+  EntityCrossThemesResponse,
   EntityDetail,
+  EntityIntelResponse,
   EntityUpdatePayload,
   FinancialOverridePayload,
   FinancialReport,
   GraphEdgeData,
+  ImportCapabilities,
   PreflightResponse,
   RelationCreatePayload,
+  ReportAuditResult,
   StockLookupResult,
   SyncLog,
   SyncStatus,
+  SystemDiagnostics,
+  ThemeCompsResponse,
   ThemeDeleteResponse,
   ThemeGeneratePayload,
   ThemeGenerateResponse,
   ThemeGraph,
   ThemeSummary,
+  ThesisCreatePayload,
+  ThesisItem,
+  ThesisUpdatePayload,
 } from '../types/graph';
 
 const API_BASE = '/api';
@@ -170,4 +189,275 @@ export function deleteTheme(slug: string, force = false): Promise<ThemeDeleteRes
   return requestJson<ThemeDeleteResponse>(`/themes/${encodeURIComponent(slug)}${suffix}`, {
     method: 'DELETE',
   });
+}
+
+export interface SubmitAsyncSyncResult {
+  conflict: boolean;
+  task_id: string;
+  task?: AsyncSyncTask;
+  detail?: string;
+}
+
+export async function submitAsyncSyncTask(payload: {
+  task_type: 'MARKET' | 'FINANCIALS';
+  theme_slug?: string;
+  stock_codes?: string[];
+}): Promise<SubmitAsyncSyncResult> {
+  const res = await fetch(`${API_BASE}/tasks/sync`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (res.status === 409) {
+    const parsed = await res.json().catch(() => ({}));
+    if (typeof parsed?.active_task_id === 'string' && parsed.active_task_id) {
+      return {
+        conflict: true,
+        task_id: parsed.active_task_id,
+        detail: typeof parsed.detail === 'string' ? parsed.detail : '同步任务正在运行中',
+      };
+    }
+    throw new Error(typeof parsed?.detail === 'string' ? parsed.detail : '同步任务正在运行中');
+  }
+  if (!res.ok) {
+    let detail = '';
+    try {
+      const parsed = await res.json();
+      detail = typeof parsed?.detail === 'string' ? parsed.detail : JSON.stringify(parsed);
+    } catch {
+      detail = await res.text().catch(() => '');
+    }
+    throw new Error(detail || `API /tasks/sync failed (${res.status})`);
+  }
+  const task = (await res.json()) as AsyncSyncTask;
+  return { conflict: false, task_id: task.task_id, task };
+}
+
+export function fetchAsyncTask(taskId: string): Promise<AsyncSyncTask> {
+  return requestJson<AsyncSyncTask>(`/tasks/${encodeURIComponent(taskId)}`);
+}
+
+export function fetchActiveTasks(): Promise<AsyncSyncTask[]> {
+  return requestJson<AsyncSyncTask[]>('/tasks/active');
+}
+
+export function fetchSystemDiagnostics(): Promise<SystemDiagnostics> {
+  return requestJson<SystemDiagnostics>('/system/diagnostics');
+}
+
+export function fetchEntityIntel(
+  entityId: number,
+  types: string[] = ['reports', 'news', 'disclosures', 'pre_st'],
+  forceRefresh = false,
+): Promise<EntityIntelResponse> {
+  const params = new URLSearchParams();
+  params.set('types', types.join(','));
+  if (forceRefresh) params.set('force_refresh', 'true');
+  return requestJson<EntityIntelResponse>(`/entities/${entityId}/intel?${params.toString()}`);
+}
+
+export function adoptResearchEvidence(
+  slug: string,
+  entityId: number,
+  payload: AdoptEvidencePayload,
+): Promise<AdoptEvidenceResponse> {
+  return requestJson<AdoptEvidenceResponse>(
+    `/themes/${encodeURIComponent(slug)}/entities/${entityId}/evidences/adopt`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function fetchImportCapabilities(): Promise<ImportCapabilities> {
+  return requestJson<ImportCapabilities>('/import/capabilities');
+}
+
+export function previewBulkImportText(slug: string, text: string): Promise<BulkImportPreviewResponse> {
+  return requestJson<BulkImportPreviewResponse>(
+    `/themes/${encodeURIComponent(slug)}/import/preview-text`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    },
+  );
+}
+
+async function uploadMultipart<T>(path: string, file: File): Promise<T> {
+  const form = new FormData();
+  form.append('file', file);
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    body: form,
+  });
+  if (!res.ok) {
+    let detail = '';
+    try {
+      const parsed = await res.json();
+      detail = typeof parsed?.detail === 'string' ? parsed.detail : JSON.stringify(parsed);
+    } catch {
+      detail = await res.text().catch(() => '');
+    }
+    throw new Error(detail || `Upload ${path} failed (${res.status})`);
+  }
+  return (await res.json()) as T;
+}
+
+export function previewBulkImportFile(slug: string, file: File): Promise<BulkImportPreviewResponse> {
+  return uploadMultipart<BulkImportPreviewResponse>(
+    `/themes/${encodeURIComponent(slug)}/import/preview-file`,
+    file,
+  );
+}
+
+export function previewBulkImportImage(slug: string, file: File): Promise<BulkImportPreviewResponse> {
+  return uploadMultipart<BulkImportPreviewResponse>(
+    `/themes/${encodeURIComponent(slug)}/import/preview-image`,
+    file,
+  );
+}
+
+export function commitBulkImport(
+  slug: string,
+  payload: BulkImportCommitPayload,
+): Promise<BulkImportCommitResponse> {
+  return requestJson<BulkImportCommitResponse>(
+    `/themes/${encodeURIComponent(slug)}/import/commit`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function fetchEntityCrossThemes(
+  entityId: number,
+  includeExternal = false,
+  forceRefresh = false,
+): Promise<EntityCrossThemesResponse> {
+  const params = new URLSearchParams();
+  if (includeExternal) params.set('include_external', 'true');
+  if (forceRefresh) params.set('force_refresh', 'true');
+  const qs = params.toString();
+  return requestJson<EntityCrossThemesResponse>(
+    `/entities/${entityId}/cross-themes${qs ? `?${qs}` : ''}`,
+  );
+}
+
+export function fetchThemeComps(
+  slug: string,
+  opts?: { sub_segment?: string; layer_code?: string; entity_ids?: number[] },
+): Promise<ThemeCompsResponse> {
+  const params = new URLSearchParams();
+  if (opts?.sub_segment) params.set('sub_segment', opts.sub_segment);
+  if (opts?.layer_code) params.set('layer_code', opts.layer_code);
+  if (opts?.entity_ids && opts.entity_ids.length > 0) {
+    params.set('entity_ids', opts.entity_ids.join(','));
+  }
+  const qs = params.toString();
+  return requestJson<ThemeCompsResponse>(
+    `/themes/${encodeURIComponent(slug)}/comps${qs ? `?${qs}` : ''}`,
+  );
+}
+
+export function fetchEntityTheses(slug: string, entityId: number): Promise<ThesisItem[]> {
+  return requestJson<ThesisItem[]>(
+    `/themes/${encodeURIComponent(slug)}/entities/${entityId}/theses`,
+  );
+}
+
+export function createEntityThesis(
+  slug: string,
+  entityId: number,
+  payload: ThesisCreatePayload,
+): Promise<ThesisItem> {
+  return requestJson<ThesisItem>(
+    `/themes/${encodeURIComponent(slug)}/entities/${entityId}/theses`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function triggerThesisReview(thesisId: number): Promise<ThesisItem> {
+  return requestJson<ThesisItem>(`/theses/${thesisId}/review`, {
+    method: 'POST',
+  });
+}
+
+export function updateThesis(
+  thesisId: number,
+  payload: ThesisUpdatePayload,
+): Promise<ThesisItem> {
+  return requestJson<ThesisItem>(`/theses/${thesisId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteThesis(thesisId: number): Promise<void> {
+  return requestJson<void>(`/theses/${thesisId}`, {
+    method: 'DELETE',
+  });
+}
+
+export function fetchAiCapabilities(): Promise<AiCapabilities> {
+  return requestJson<AiCapabilities>('/ai/capabilities');
+}
+
+export function auditEntityReportText(
+  slug: string,
+  entityId: number,
+  text: string,
+): Promise<ReportAuditResult> {
+  return requestJson<ReportAuditResult>(
+    `/themes/${encodeURIComponent(slug)}/entities/${entityId}/audit-text`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    },
+  );
+}
+
+export function extractAiResearchDraft(
+  slug: string,
+  entityId: number,
+  text: string,
+  sourceTitle?: string,
+): Promise<AiExtractResponse> {
+  return requestJson<AiExtractResponse>(
+    `/themes/${encodeURIComponent(slug)}/entities/${entityId}/ai-extract`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ text, source_title: sourceTitle ?? null }),
+    },
+  );
+}
+
+export function extractAiResearchDraftPdf(
+  slug: string,
+  entityId: number,
+  file: File,
+): Promise<AiExtractResponse> {
+  return uploadMultipart<AiExtractResponse>(
+    `/themes/${encodeURIComponent(slug)}/entities/${entityId}/ai-extract-pdf`,
+    file,
+  );
+}
+
+export function applyAiResearchDraft(
+  slug: string,
+  entityId: number,
+  draft: AiExtractedDraft,
+  forceOverrideLocked = false,
+): Promise<AiApplyDraftResponse> {
+  return requestJson<AiApplyDraftResponse>(
+    `/themes/${encodeURIComponent(slug)}/entities/${entityId}/ai-apply`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ draft, force_override_locked: forceOverrideLocked }),
+    },
+  );
 }

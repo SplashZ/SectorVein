@@ -1,6 +1,7 @@
 import { Handle, Position, useStore, type Node, type NodeProps } from '@xyflow/react';
-import { Cpu, Crown, GitBranch, Package, ShieldCheck } from 'lucide-react';
-import type { Credibility, GraphNodeData, RelationTier, StatusTier } from '../../types/graph';
+import { AlertTriangle, Cpu, Crown, GitBranch, Package, ShieldCheck } from 'lucide-react';
+import type { Credibility, GraphNodeData, HeatmapMode, RelationTier, StatusTier } from '../../types/graph';
+import { getEntityHeatmapVisual } from '../../utils/heatmapColors';
 import {
   clamp,
   computeAutoFitFontSize,
@@ -13,6 +14,7 @@ export interface EntityNodeFlowData extends Record<string, unknown> {
   isSelected: boolean;
   isHighlighted: boolean;
   isDimmed: boolean;
+  heatmapMode?: HeatmapMode;
 }
 
 const TIER_META: Record<
@@ -218,10 +220,11 @@ export function CoreAnchorNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
 export function StockEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
   const zoom = useQuantizedZoom();
   const lod = getZoomLod(zoom);
-  const { entity, isSelected, isHighlighted, isDimmed } = data;
+  const { entity, isSelected, isHighlighted, isDimmed, heatmapMode = 'STANDARD' } = data;
   const tier = TIER_META[entity.relation_tier] ?? TIER_META.DIRECT;
   const cred = CREDIBILITY_DOT[entity.credibility] ?? CREDIBILITY_DOT.HIGH;
   const pct = formatPct(entity.market?.pct_chg);
+  const heatmap = getEntityHeatmapVisual(entity, heatmapMode);
 
   const isLeader = entity.status_tier === 'CORE_LEADER';
   const isElastic = entity.status_tier === 'ELASTIC';
@@ -286,14 +289,23 @@ export function StockEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
       data-entity-id={entity.entity_id}
       data-status-tier={entity.status_tier}
       data-zoom-lod={lod}
+      data-heatmap-mode={heatmapMode}
       style={{
-        transition: 'opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease',
+        ...(heatmap.active && heatmap.cardBg
+          ? {
+              backgroundColor: heatmap.cardBg,
+              backgroundImage: 'none',
+              borderColor: isSelected ? '#2563EB' : heatmap.cardBorder ?? undefined,
+            }
+          : {}),
+        transition:
+          'opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease, background-color 180ms ease',
       }}
       className={[
         'group relative flex w-[264px] cursor-pointer flex-col rounded-[10px] pl-3.5 pr-3',
         isMacro ? 'justify-center py-2.5' : 'justify-between py-2.5',
         minHeightClass,
-        surfaceClass,
+        heatmap.active ? '' : surfaceClass,
         borderShadowClass,
         isDimmed ? 'opacity-[0.16]' : 'opacity-100',
       ].join(' ')}
@@ -344,15 +356,24 @@ export function StockEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
               </span>
             )}
           </div>
-          <div className="flex items-center gap-2">
-            <BindingDots status={entity.status_tier} />
-            <span
-              data-adaptive-text="true"
-              style={{ fontSize: `${macroMetaPx.toFixed(1)}px` }}
-              className="whitespace-nowrap font-medium text-ink-secondary"
-            >
-              {tier.label} · {isLeader ? '龙头' : isElastic ? '弹性' : '骨干'}
-            </span>
+          <div className="flex w-full items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BindingDots status={entity.status_tier} />
+              <span
+                data-adaptive-text="true"
+                style={{ fontSize: `${macroMetaPx.toFixed(1)}px` }}
+                className="whitespace-nowrap font-medium text-ink-secondary"
+              >
+                {tier.label} · {isLeader ? '龙头' : isElastic ? '弹性' : '骨干'}
+              </span>
+            </div>
+            {heatmap.active && (
+              <span
+                className={`tabular-nums shrink-0 whitespace-nowrap rounded px-1.5 py-[1px] text-[12px] font-semibold leading-tight ${heatmap.metricPillClass}`}
+              >
+                {heatmap.metricText}
+              </span>
+            )}
           </div>
         </div>
       ) : (
@@ -399,6 +420,19 @@ export function StockEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
               >
                 {tier.label}
               </span>
+              {entity.risk_badge && entity.risk_badge !== 'NONE' && (
+                <span
+                  data-risk-badge={entity.risk_badge}
+                  title={entity.risk_badge_tip ?? '存在披露或退市红线风险提示'}
+                  className="inline-flex shrink-0 items-center"
+                >
+                  <AlertTriangle
+                    className={`h-3.5 w-3.5 ${
+                      entity.risk_badge === 'PRE_ST_HIGH' ? 'text-rose-600' : 'text-amber-500'
+                    }`}
+                  />
+                </span>
+              )}
               <span
                 title={cred.title}
                 style={{ backgroundColor: cred.color }}
@@ -426,9 +460,20 @@ export function StockEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
           ) : (
             <div
               style={{ fontSize: `${metaPx.toFixed(1)}px` }}
-              className="flex items-center justify-between border-t border-slate-100 pt-1.5"
+              className="flex items-center justify-between border-t border-slate-200/70 pt-1.5"
             >
-              {entity.market ? (
+              {heatmap.active ? (
+                <>
+                  <span className="whitespace-nowrap font-medium text-ink-secondary">
+                    {heatmap.metricLabel}
+                  </span>
+                  <span
+                    className={`tabular-nums whitespace-nowrap rounded px-1.5 py-[1px] font-semibold leading-tight ${heatmap.metricPillClass}`}
+                  >
+                    {heatmap.metricText}
+                  </span>
+                </>
+              ) : entity.market ? (
                 <>
                   <span className="tabular-nums whitespace-nowrap font-medium text-ink-secondary">
                     市值 {formatMarketCap(entity.market.total_mv)}

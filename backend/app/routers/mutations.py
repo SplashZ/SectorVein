@@ -37,13 +37,46 @@ from ..schemas import (
     RelationCreateIn,
     StockLookupOut,
 )
-from ..services.data_providers import clean_float, lookup_stock_profile
+from ..services.data_providers import (
+    clean_float,
+    lookup_stock_profile,
+    normalize_stock_name,
+    resolve_stock_industry,
+)
 from ..services.jys_adapter import fetch_jys_by_keyword, load_jys_json_file, parse_jys_payload
 from .themes import get_theme_entity_detail
 
 router = APIRouter(prefix="/api", tags=["mutations"])
 
 A_SHARE_CODE_RE = re.compile(r"^\d{6}$")
+LOCKABLE_QUALITATIVE_FIELDS = frozenset(
+    {
+        "sub_segment",
+        "relation_tier",
+        "status_tier",
+        "credibility",
+        "moat_tags",
+        "tech_barrier_md",
+        "revenue_exposure",
+        "products",
+    }
+)
+
+
+def parse_manual_fields(raw: str | None) -> list[str]:
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, list):
+            return sorted({str(x) for x in parsed if str(x) in LOCKABLE_QUALITATIVE_FIELDS})
+    except json.JSONDecodeError:
+        pass
+    return []
+
+
+def is_qualitative_field_locked(te: ThemeEntity, field_name: str) -> bool:
+    return field_name in parse_manual_fields(te.manual_fields_json)
 
 
 def _utcnow() -> datetime:
@@ -81,6 +114,12 @@ def _upsert_market_quote(db: Session, entity_id: int, quote) -> None:
         existing.total_mv = quote.total_mv
         existing.pe_ttm = quote.pe_ttm
         existing.pb = quote.pb
+        existing.turnover_rate = quote.turnover_rate
+        existing.amount = quote.amount
+        existing.circ_mv = quote.circ_mv
+        existing.provider_timestamp = quote.provider_timestamp
+        existing.is_stale = bool(quote.is_stale)
+        existing.fallback_from = quote.fallback_from
         existing.data_source = quote.data_source
         existing.updated_at = _utcnow()
     else:
@@ -93,6 +132,12 @@ def _upsert_market_quote(db: Session, entity_id: int, quote) -> None:
                 total_mv=quote.total_mv,
                 pe_ttm=quote.pe_ttm,
                 pb=quote.pb,
+                turnover_rate=quote.turnover_rate,
+                amount=quote.amount,
+                circ_mv=quote.circ_mv,
+                provider_timestamp=quote.provider_timestamp,
+                is_stale=bool(quote.is_stale),
+                fallback_from=quote.fallback_from,
                 data_source=quote.data_source,
             )
         )
@@ -106,6 +151,7 @@ def lookup_stock(stock_code: str, db: Session = Depends(get_db)) -> StockLookupO
 
     existing = db.scalar(select(Entity).where(Entity.stock_code == code))
     live_name, quote = lookup_stock_profile(code)
+    resolved_industry = (existing.industry if existing and existing.industry else None) or resolve_stock_industry(code)
 
     market_out: MarketSnapshotOut | None = None
     if quote is not None:
@@ -116,6 +162,12 @@ def lookup_stock(stock_code: str, db: Session = Depends(get_db)) -> StockLookupO
             total_mv=quote.total_mv,
             pe_ttm=quote.pe_ttm,
             pb=quote.pb,
+            turnover_rate=quote.turnover_rate,
+            amount=quote.amount,
+            circ_mv=quote.circ_mv,
+            provider_timestamp=quote.provider_timestamp,
+            is_stale=quote.is_stale,
+            fallback_from=quote.fallback_from,
             data_source=quote.data_source,
             updated_at=_utcnow(),
         )
@@ -132,7 +184,7 @@ def lookup_stock(stock_code: str, db: Session = Depends(get_db)) -> StockLookupO
     return StockLookupOut(
         stock_code=code,
         name=live_name or (existing.name if existing else None),
-        industry=existing.industry if existing else None,
+        industry=resolved_industry,
         already_in_db=existing is not None,
         existing_entity_id=existing.id if existing else None,
         market=market_out,
@@ -149,7 +201,8 @@ def create_theme_entity(
     layer = _get_layer_or_400(db, theme.id, payload.layer_code)
 
     stock_code = payload.stock_code.strip() if payload.stock_code else None
-    resolved_name = payload.name.strip() if payload.name else None
+    resolved_name = normalize_stock_name(payload.name) if payload.name else None
+    resolved_industry = payload.industry.strip() if payload.industry and payload.industry.strip() else None
     fetched_quote = None
 
     if payload.entity_type == "A_SHARE":
@@ -159,6 +212,8 @@ def create_theme_entity(
             live_name, fetched_quote = lookup_stock_profile(stock_code)
             if not resolved_name and live_name:
                 resolved_name = live_name
+        if not resolved_industry and payload.auto_sync_market:
+            resolved_industry = resolve_stock_industry(stock_code)
     else:
         stock_code = None
 
@@ -179,13 +234,13 @@ def create_theme_entity(
             entity_type=payload.entity_type,
             stock_code=stock_code,
             name=resolved_name,
-            industry=payload.industry.strip() if payload.industry else None,
+            industry=resolved_industry,
         )
         db.add(entity)
         db.flush()
     else:
-        if payload.industry and not entity.industry:
-            entity.industry = payload.industry.strip()
+        if resolved_industry and not entity.industry:
+            entity.industry = resolved_industry
 
     if fetched_quote is not None:
         _upsert_market_quote(db, entity.id, fetched_quote)
@@ -291,6 +346,8 @@ def update_theme_entity(
     if te is None:
         raise HTTPException(status_code=404, detail=f"Entity {entity_id} not found in theme '{slug}'")
 
+    locked_fields = set(parse_manual_fields(te.manual_fields_json))
+
     if payload.name is not None:
         te.entity.name = payload.name.strip()
     if payload.industry is not None:
@@ -299,24 +356,57 @@ def update_theme_entity(
         layer = _get_layer_or_400(db, theme.id, payload.layer_code)
         te.layer_id = layer.id
     if payload.sub_segment is not None:
-        te.sub_segment = payload.sub_segment.strip()
+        cleaned_seg = payload.sub_segment.strip()
+        if cleaned_seg != te.sub_segment:
+            locked_fields.add("sub_segment")
+        te.sub_segment = cleaned_seg
     if payload.relation_tier is not None:
+        if payload.relation_tier != te.relation_tier:
+            locked_fields.add("relation_tier")
         te.relation_tier = payload.relation_tier
     if payload.status_tier is not None:
+        if payload.status_tier != te.status_tier:
+            locked_fields.add("status_tier")
         te.status_tier = payload.status_tier
     if payload.credibility is not None:
+        if payload.credibility != te.credibility:
+            locked_fields.add("credibility")
         te.credibility = payload.credibility
     if payload.moat_tags is not None:
-        te.moat_tags_json = json.dumps(
+        new_tags_json = json.dumps(
             [t.strip() for t in payload.moat_tags if t.strip()], ensure_ascii=False
         )
+        if new_tags_json != te.moat_tags_json:
+            locked_fields.add("moat_tags")
+        te.moat_tags_json = new_tags_json
     if payload.tech_barrier_md is not None:
-        te.tech_barrier_md = payload.tech_barrier_md.strip()
+        cleaned_barrier = payload.tech_barrier_md.strip()
+        if cleaned_barrier != te.tech_barrier_md:
+            locked_fields.add("tech_barrier_md")
+        te.tech_barrier_md = cleaned_barrier
     if payload.revenue_exposure is not None:
-        te.revenue_exposure = payload.revenue_exposure.strip()
+        cleaned_rev = payload.revenue_exposure.strip()
+        if cleaned_rev != te.revenue_exposure:
+            locked_fields.add("revenue_exposure")
+        te.revenue_exposure = cleaned_rev
 
     # Atomic sub-list replacement within the same transaction
     if payload.products is not None:
+        old_sig = [
+            (p.product_name, p.target_customer, p.market_share, p.description)
+            for p in te.products
+        ]
+        new_sig = [
+            (
+                p.product_name.strip(),
+                p.target_customer.strip(),
+                p.market_share.strip(),
+                p.description.strip(),
+            )
+            for p in payload.products
+        ]
+        if new_sig != old_sig:
+            locked_fields.add("products")
         te.products.clear()
         db.flush()
         for p in payload.products:
@@ -342,6 +432,10 @@ def update_theme_entity(
                     published_date=ev.published_date.strip() if ev.published_date else None,
                 )
             )
+
+    if payload.manual_fields is not None:
+        locked_fields = {f for f in payload.manual_fields if f in LOCKABLE_QUALITATIVE_FIELDS}
+    te.manual_fields_json = json.dumps(sorted(locked_fields), ensure_ascii=False)
 
     te.updated_at = _utcnow()
     db.commit()

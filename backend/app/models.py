@@ -102,6 +102,7 @@ class ThemeEntity(Base):
     revenue_exposure: Mapped[str] = mapped_column(Text, default="", nullable=False)
     jys_logic: Mapped[str | None] = mapped_column(Text, nullable=True)
     jys_exaggerated_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    manual_fields_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
     pos_x: Mapped[float | None] = mapped_column(Float, nullable=True)
     pos_y: Mapped[float | None] = mapped_column(Float, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
@@ -177,6 +178,13 @@ class MarketSnapshot(Base):
     total_mv: Mapped[float | None] = mapped_column(Float, nullable=True)
     pe_ttm: Mapped[float | None] = mapped_column(Float, nullable=True)
     pb: Mapped[float | None] = mapped_column(Float, nullable=True)
+    turnover_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
+    amount: Mapped[float | None] = mapped_column(Float, nullable=True)
+    circ_mv: Mapped[float | None] = mapped_column(Float, nullable=True)
+    main_net_inflow: Mapped[float | None] = mapped_column(Float, nullable=True)
+    provider_timestamp: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    is_stale: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    fallback_from: Mapped[str | None] = mapped_column(String(40), nullable=True)
     data_source: Mapped[str] = mapped_column(String(40), default="akshare_em", nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 
@@ -261,4 +269,65 @@ class CatalogMeta(Base):
 
     key: Mapped[str] = mapped_column(String(40), primary_key=True)
     value: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+
+class AsyncTaskRecord(Base):
+    """Persistent state for background sync tasks with SSE streaming & polling fallback."""
+
+    __tablename__ = "async_tasks"
+
+    task_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    task_type: Mapped[str] = mapped_column(String(24), nullable=False, index=True)  # MARKET | FINANCIALS
+    theme_slug: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String(20), default="PENDING", nullable=False, index=True)
+    total_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    completed_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    success_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    failed_items_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    current_item: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    provider_used: Mapped[str] = mapped_column(String(80), default="", nullable=False)
+    message: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+
+class EntityIntelCache(Base):
+    """Per-stock TTL cache for free external research intel (reports, news, disclosures)."""
+
+    __tablename__ = "entity_intel_cache"
+    __table_args__ = (UniqueConstraint("stock_code", "intel_type", name="uq_entity_intel_type"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    stock_code: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
+    intel_type: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    payload_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    data_source: Mapped[str] = mapped_column(String(60), default="", nullable=False)
+    is_partial: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+
+class InvestmentThesis(Base):
+    """Per-theme-entity investment thesis with fixed-horizon 1M/3M/6M post-hoc review (zero lookahead)."""
+
+    __tablename__ = "investment_theses"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    theme_id: Mapped[int] = mapped_column(Integer, ForeignKey("themes.id", ondelete="CASCADE"), nullable=False, index=True)
+    entity_id: Mapped[int] = mapped_column(Integer, ForeignKey("entities.id", ondelete="CASCADE"), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    core_thesis: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    invalidation_criteria: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    opened_date: Mapped[str] = mapped_column(String(20), nullable=False)  # YYYY-MM-DD
+    entry_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    benchmark_code: Mapped[str] = mapped_column(String(16), default="000300", nullable=False)
+    benchmark_entry_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="ACTIVE", nullable=False)  # ACTIVE | CLOSED | INVALIDATED
+    reviews_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    closing_note: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)

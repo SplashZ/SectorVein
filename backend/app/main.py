@@ -13,16 +13,23 @@ from sqlalchemy.orm import Session
 from .config import enable_scheduler
 from .database import SessionLocal, get_db, init_db
 from .models import Entity, Theme
+from .routers import ai_audit as ai_audit_router
 from .routers import catalog as catalog_router
+from .routers import comps as comps_router
+from .routers import imports as imports_router
+from .routers import intel as intel_router
 from .routers import mutations as mutations_router
 from .routers import sync as sync_router
+from .routers import tasks as tasks_router
+from .routers import theses as theses_router
 from .routers import themes as themes_router
 from .schemas import HealthOut
 from .seed_loader import load_all_seed_files
 from .services.catalog_service import ensure_catalog_fresh_async
 from .services.sync_service import sync_market_snapshots
+from .services.task_manager import recover_interrupted_tasks
 
-APP_VERSION = "1.1.0-m5"
+APP_VERSION = "1.6.0-m10"
 logger = logging.getLogger(__name__)
 
 
@@ -37,6 +44,9 @@ async def lifespan(_app: FastAPI):
     init_db()
     with SessionLocal() as db:
         load_all_seed_files(db, skip_if_exists=True)
+        recovered = recover_interrupted_tasks(db)
+        if recovered > 0:
+            logger.warning("Recovered %d interrupted background sync task(s) from previous run", recovered)
     ensure_catalog_fresh_async()
 
     scheduler = None
@@ -97,7 +107,13 @@ def create_app() -> FastAPI:
 
     app.include_router(catalog_router.router)
     app.include_router(themes_router.router)
+    app.include_router(comps_router.router)
+    app.include_router(theses_router.router)
+    app.include_router(ai_audit_router.router)
+    app.include_router(intel_router.router)
+    app.include_router(imports_router.router)
     app.include_router(sync_router.router)
+    app.include_router(tasks_router.router)
     app.include_router(mutations_router.router)
     return app
 

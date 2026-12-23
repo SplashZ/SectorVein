@@ -1,16 +1,20 @@
 import { useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   ArrowLeft,
+  BarChart3,
   Check,
   ChevronDown,
   Crown,
   Database,
   Layers,
   Maximize2,
+  MoreHorizontal,
   Plus,
   RefreshCw,
   Search,
   Sparkles,
+  Upload,
   X,
 } from 'lucide-react';
 import type { GraphNodeData, QuickFilter, ThemeSummary } from '../../types/graph';
@@ -31,6 +35,9 @@ interface TopToolbarProps {
   onOpenAddEntity: () => void;
   onSyncMarket: () => void;
   onSyncFinancials: () => void;
+  onOpenBulkImport: () => void;
+  onOpenComps: () => void;
+  onOpenDiagnostics: () => void;
 }
 
 const FILTER_OPTIONS: Array<{ value: QuickFilter; label: string; highlight?: boolean }> = [
@@ -55,11 +62,15 @@ export function TopToolbar({
   onOpenAddEntity,
   onSyncMarket,
   onSyncFinancials,
+  onOpenBulkImport,
+  onOpenComps,
+  onOpenDiagnostics,
 }: TopToolbarProps) {
   const [query, setQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isThemeMenuOpen, setIsThemeMenuOpen] = useState(false);
   const [showLegend, setShowLegend] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const matches = useMemo(() => searchEntities(nodes, query, 8), [nodes, query]);
@@ -424,6 +435,66 @@ export function TopToolbar({
           <Maximize2 className="h-3.5 w-3.5 shrink-0" />
           适应画布
         </button>
+
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            data-testid="more-tools-btn"
+            onClick={() => setShowMoreMenu((v) => !v)}
+            onBlur={() => window.setTimeout(() => setShowMoreMenu(false), 180)}
+            title="更多工具"
+            aria-label="更多工具"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-ink-secondary transition hover:border-slate-300 hover:text-ink-primary"
+          >
+            <MoreHorizontal className="h-4 w-4" />
+          </button>
+          {showMoreMenu && (
+            <div
+              data-testid="more-tools-menu"
+              className="absolute right-0 top-10 z-50 w-48 rounded-xl border border-slate-200 bg-white py-1.5 shadow-xl"
+            >
+              <button
+                type="button"
+                data-testid="open-comps-btn"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  setShowMoreMenu(false);
+                  onOpenComps();
+                }}
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-[12px] font-medium text-ink-primary transition hover:bg-slate-50"
+              >
+                <BarChart3 className="h-3.5 w-3.5 text-indigo-600" />
+                同环节横向对比
+              </button>
+              <button
+                type="button"
+                data-testid="open-bulk-import-btn"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  setShowMoreMenu(false);
+                  onOpenBulkImport();
+                }}
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-[12px] font-medium text-ink-primary transition hover:bg-slate-50"
+              >
+                <Upload className="h-3.5 w-3.5 text-emerald-600" />
+                批量导入标的
+              </button>
+              <button
+                type="button"
+                data-testid="open-diagnostics-btn"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  setShowMoreMenu(false);
+                  onOpenDiagnostics();
+                }}
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-[12px] font-medium text-ink-primary transition hover:bg-slate-50"
+              >
+                <Activity className="h-3.5 w-3.5 text-blue-600" />
+                系统健康与源诊断
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );

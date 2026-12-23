@@ -1,24 +1,29 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ReactFlowProvider } from '@xyflow/react';
-import { AlertCircle, AlertTriangle, ArrowLeft, CheckCircle2, Radio, X } from 'lucide-react';
-import {
-  fetchSyncStatus,
-  fetchThemeGraph,
-  fetchThemes,
-  triggerFinancialsSync,
-  triggerMarketSync,
-  type SyncTriggerPayload,
-} from './api/client';
+import { AlertCircle, AlertTriangle, ArrowLeft, CheckCircle2, Loader2, Radio, X } from 'lucide-react';
+import { fetchSyncStatus, fetchThemeGraph, fetchThemes } from './api/client';
 import { StockDetailDrawer } from './components/drawer/StockDetailDrawer';
 import { SupplyChainCanvas } from './components/graph/SupplyChainCanvas';
 import { SectorHubPage } from './components/hub/SectorHubPage';
 import { TopToolbar } from './components/layout/TopToolbar';
 import { AddEntityModal } from './components/modals/AddEntityModal';
-import type { EntityDetail, GraphNodeData, QuickFilter, SyncLog } from './types/graph';
+import { BulkImportModal } from './components/modals/BulkImportModal';
+import { DiagnosticsModal } from './components/modals/DiagnosticsModal';
+import { SegmentCompsModal } from './components/modals/SegmentCompsModal';
+import { useSyncTasks } from './hooks/useSyncTask';
+import type {
+  AsyncSyncTask,
+  BulkImportCommitResponse,
+  EntityDetail,
+  GraphNodeData,
+  HeatmapMode,
+  QuickFilter,
+} from './types/graph';
 import { formatSyncTimestamp } from './utils/financialFormat';
 import { MAX_VISIBLE_PER_SEGMENT, makeSegmentKey } from './utils/graphLayout';
 import { computeHighlightState, filterGraph } from './utils/graphTraversal';
+import { computeTaskPercent, formatTaskProgressLabel } from './utils/syncTaskHelper';
 
 interface ToastNotice {
   tone: 'success' | 'warning' | 'error';
@@ -48,10 +53,17 @@ export function App() {
   const [activeThemeSlug, setActiveThemeSlug] = useState<string | null>(() => readThemeSlugFromUrl());
   const [selectedEntityId, setSelectedEntityId] = useState<number | null>(null);
   const [filter, setFilter] = useState<QuickFilter>('ALL');
+  const [heatmapMode, setHeatmapMode] = useState<HeatmapMode>('STANDARD');
   const [expandedSegments, setExpandedSegments] = useState<Set<string>>(() => new Set());
   const [resetSignal, setResetSignal] = useState(0);
   const [toast, setToast] = useState<ToastNotice | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
+  const [showBulkImport, setShowBulkImport] = useState(false);
+  const [compsModal, setCompsModal] = useState<{ open: boolean; subSegment: string | null }>({
+    open: false,
+    subSegment: null,
+  });
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
 
   const handleNotify = useCallback((tone: ToastNotice['tone'], text: string) => {
     setToast({ tone, text });
@@ -64,6 +76,9 @@ export function App() {
       setFilter('ALL');
       setExpandedSegments(new Set());
       setShowAddModal(false);
+      setShowBulkImport(false);
+      setCompsModal({ open: false, subSegment: null });
+      setHeatmapMode('STANDARD');
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -111,11 +126,14 @@ export function App() {
     setFilter('ALL');
     setExpandedSegments(new Set());
     setShowAddModal(false);
+    setShowBulkImport(false);
+    setCompsModal({ open: false, subSegment: null });
+    setHeatmapMode('STANDARD');
     setResetSignal((s) => s + 1);
   }, []);
 
-  const handleSyncFinished = useCallback(
-    async (res: SyncLog) => {
+  const handleSyncTaskFinished = useCallback(
+    async (task: AsyncSyncTask) => {
       await Promise.all([
         activeThemeSlug
           ? queryClient.invalidateQueries({ queryKey: ['theme-graph', activeThemeSlug] })
@@ -123,34 +141,24 @@ export function App() {
         queryClient.invalidateQueries({ queryKey: ['themes'] }),
         queryClient.invalidateQueries({ queryKey: ['entity-detail'] }),
         queryClient.invalidateQueries({ queryKey: ['sync-status'] }),
+        queryClient.invalidateQueries({ queryKey: ['system-diagnostics'] }),
       ]);
       const tone: ToastNotice['tone'] =
-        res.status === 'SUCCESS' ? 'success' : res.status === 'PARTIAL' ? 'warning' : 'error';
-      setToast({ tone, text: res.message });
+        task.status === 'SUCCESS' ? 'success' : task.status === 'PARTIAL' ? 'warning' : 'error';
+      setToast({ tone, text: task.message });
     },
     [queryClient, activeThemeSlug],
   );
 
-  const marketSyncMutation = useMutation({
-    mutationFn: (payload: SyncTriggerPayload) => triggerMarketSync(payload),
-    onSuccess: handleSyncFinished,
-    onError: (err) => {
-      setToast({
-        tone: 'error',
-        text: `行情同步请求失败：${err instanceof Error ? err.message : '网络异常'}`,
-      });
-    },
-  });
-
-  const financialsSyncMutation = useMutation({
-    mutationFn: (payload: SyncTriggerPayload) => triggerFinancialsSync(payload),
-    onSuccess: handleSyncFinished,
-    onError: (err) => {
-      setToast({
-        tone: 'error',
-        text: `财报同步请求失败：${err instanceof Error ? err.message : '网络异常'}`,
-      });
-    },
+  const {
+    marketTask,
+    financialsTask,
+    isSyncingMarket,
+    isSyncingFinancials,
+    startSync,
+  } = useSyncTasks({
+    onTaskFinished: handleSyncTaskFinished,
+    onNotify: handleNotify,
   });
 
   const filtered = useMemo(() => {
@@ -170,6 +178,21 @@ export function App() {
     if (selectedEntityId === null) return null;
     return filtered.nodes.some((n) => n.entity_id === selectedEntityId) ? selectedEntityId : null;
   }, [selectedEntityId, filtered.nodes]);
+
+  useEffect(() => {
+    if (effectiveSelectedId === null || !graph) return;
+    const target = graph.nodes.find((n) => n.entity_id === effectiveSelectedId);
+    if (!target || target.entity_type === 'CORE_ANCHOR' || target.segment_rank <= MAX_VISIBLE_PER_SEGMENT) {
+      return;
+    }
+    const segKey = makeSegmentKey(target.layer_code, target.sub_segment);
+    setExpandedSegments((prev) => {
+      if (prev.has(segKey)) return prev;
+      const next = new Set(prev);
+      next.add(segKey);
+      return next;
+    });
+  }, [effectiveSelectedId, graph]);
 
   const highlight = useMemo(
     () =>
@@ -220,28 +243,28 @@ export function App() {
 
   const handleSyncAllMarket = useCallback(() => {
     if (!activeThemeSlug) return;
-    marketSyncMutation.mutate({ theme_slug: activeThemeSlug });
-  }, [marketSyncMutation, activeThemeSlug]);
+    void startSync('MARKET', { theme_slug: activeThemeSlug });
+  }, [startSync, activeThemeSlug]);
 
   const handleSyncAllFinancials = useCallback(() => {
     if (!activeThemeSlug) return;
-    financialsSyncMutation.mutate({ theme_slug: activeThemeSlug });
-  }, [financialsSyncMutation, activeThemeSlug]);
+    void startSync('FINANCIALS', { theme_slug: activeThemeSlug });
+  }, [startSync, activeThemeSlug]);
 
   const handleSyncStockMarket = useCallback(
     (stockCode: string) => {
       if (!activeThemeSlug) return;
-      marketSyncMutation.mutate({ theme_slug: activeThemeSlug, stock_codes: [stockCode] });
+      void startSync('MARKET', { theme_slug: activeThemeSlug, stock_codes: [stockCode] });
     },
-    [marketSyncMutation, activeThemeSlug],
+    [startSync, activeThemeSlug],
   );
 
   const handleSyncStockFinancials = useCallback(
     (stockCode: string) => {
       if (!activeThemeSlug) return;
-      financialsSyncMutation.mutate({ theme_slug: activeThemeSlug, stock_codes: [stockCode] });
+      void startSync('FINANCIALS', { theme_slug: activeThemeSlug, stock_codes: [stockCode] });
     },
-    [financialsSyncMutation, activeThemeSlug],
+    [startSync, activeThemeSlug],
   );
 
   const handleEntityCreated = useCallback(
@@ -258,6 +281,27 @@ export function App() {
       setToast({
         tone: 'success',
         text: `已建档入图：${created.name}${created.stock_code ? ` (${created.stock_code})` : ''}`,
+      });
+    },
+    [queryClient, activeThemeSlug],
+  );
+
+  const handleBulkImported = useCallback(
+    async (res: BulkImportCommitResponse) => {
+      setShowBulkImport(false);
+      await Promise.all([
+        activeThemeSlug
+          ? queryClient.invalidateQueries({ queryKey: ['theme-graph', activeThemeSlug] })
+          : Promise.resolve(),
+        queryClient.invalidateQueries({ queryKey: ['themes'] }),
+      ]);
+      setFilter('ALL');
+      if (res.created_entity_ids.length === 1) {
+        setSelectedEntityId(res.created_entity_ids[0]);
+      }
+      setToast({
+        tone: res.failed_items.length > 0 ? 'warning' : 'success',
+        text: res.message,
       });
     },
     [queryClient, activeThemeSlug],
@@ -352,6 +396,7 @@ export function App() {
   }
 
   const themeMarketSyncTime = graph.theme.last_market_sync_at;
+  const activeTask = financialsTask ?? marketTask;
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-canvas">
@@ -360,8 +405,8 @@ export function App() {
         themes={themes}
         nodes={graph.nodes}
         filter={filter}
-        isSyncingMarket={marketSyncMutation.isPending}
-        isSyncingFinancials={financialsSyncMutation.isPending}
+        isSyncingMarket={isSyncingMarket}
+        isSyncingFinancials={isSyncingFinancials}
         onBackToHub={() => navigateToTheme(null)}
         onSwitchTheme={(slug) => navigateToTheme(slug)}
         onFilterChange={setFilter}
@@ -370,6 +415,9 @@ export function App() {
         onOpenAddEntity={() => setShowAddModal(true)}
         onSyncMarket={handleSyncAllMarket}
         onSyncFinancials={handleSyncAllFinancials}
+        onOpenBulkImport={() => setShowBulkImport(true)}
+        onOpenComps={() => setCompsModal({ open: true, subSegment: null })}
+        onOpenDiagnostics={() => setShowDiagnostics(true)}
       />
 
       <main className="relative flex-1 overflow-hidden">
@@ -381,7 +429,10 @@ export function App() {
             selectedEntityId={effectiveSelectedId}
             highlight={highlight}
             expandedSegments={expandedSegments}
+            heatmapMode={heatmapMode}
             resetSignal={resetSignal}
+            onHeatmapModeChange={setHeatmapMode}
+            onOpenComps={(seg) => setCompsModal({ open: true, subSegment: seg ?? null })}
             onToggleSegment={handleToggleSegment}
             onSelectEntity={handleSelectEntity}
           />
@@ -389,7 +440,7 @@ export function App() {
 
         {toastNode}
 
-        {/* Bottom-right live sync status pill */}
+        {/* Bottom-right live sync status / SSE progress pill */}
         <div
           data-testid="sync-status-pill"
           style={{
@@ -397,35 +448,57 @@ export function App() {
             transition: 'right 220ms cubic-bezier(0.22, 1, 0.36, 1)',
           }}
           title={[
+            activeTask ? activeTask.message : null,
             themeMarketSyncTime
               ? `本板块行情最近更新：${formatSyncTimestamp(themeMarketSyncTime)}`
               : '本板块尚未同步实盘行情',
             finLog?.finished_at
               ? `最近财报同步：${formatSyncTimestamp(finLog.finished_at)}`
               : '财报可按需点击顶部按钮同步',
-          ].join('\n')}
+          ]
+            .filter(Boolean)
+            .join('\n')}
           className={[
             'fixed bottom-4 z-20 flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] shadow-sm backdrop-blur-sm',
-            hasSyncAlert
-              ? 'border-red-200/90 bg-red-50/95 text-red-700'
-              : 'border-slate-200/90 bg-white/92 text-ink-secondary',
+            activeTask
+              ? 'border-blue-200/95 bg-blue-50/95 text-blue-800'
+              : hasSyncAlert
+                ? 'border-red-200/90 bg-red-50/95 text-red-700'
+                : 'border-slate-200/90 bg-white/92 text-ink-secondary',
           ].join(' ')}
         >
-          {hasSyncAlert ? (
-            <AlertTriangle className="h-3 w-3 shrink-0 text-red-500" />
+          {activeTask ? (
+            <>
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-blue-600" />
+              <span className="tabular-nums max-w-[240px] truncate font-medium">
+                {formatTaskProgressLabel(activeTask)}
+              </span>
+              <div className="h-1.5 w-16 overflow-hidden rounded-full bg-blue-200/80">
+                <div
+                  className="h-full rounded-full bg-blue-600 transition-all duration-300"
+                  style={{ width: `${computeTaskPercent(activeTask)}%` }}
+                />
+              </div>
+            </>
           ) : (
-            <Radio className="h-3 w-3 shrink-0 text-emerald-500" />
+            <>
+              {hasSyncAlert ? (
+                <AlertTriangle className="h-3 w-3 shrink-0 text-red-500" />
+              ) : (
+                <Radio className="h-3 w-3 shrink-0 text-emerald-500" />
+              )}
+              <span className="tabular-nums">
+                {themeMarketSyncTime ? (
+                  <>
+                    本板块行情 {formatSyncTimestamp(themeMarketSyncTime)}
+                    {finLog?.finished_at ? ` · 财报 ${formatSyncTimestamp(finLog.finished_at)}` : ''}
+                  </>
+                ) : (
+                  '尚未同步本板块实盘行情 · 可点右上角同步'
+                )}
+              </span>
+            </>
           )}
-          <span className="tabular-nums">
-            {themeMarketSyncTime ? (
-              <>
-                本板块行情 {formatSyncTimestamp(themeMarketSyncTime)}
-                {finLog?.finished_at ? ` · 财报 ${formatSyncTimestamp(finLog.finished_at)}` : ''}
-              </>
-            ) : (
-              '尚未同步本板块实盘行情 · 可点右上角同步'
-            )}
-          </span>
         </div>
 
         {effectiveSelectedId !== null && (
@@ -436,12 +509,13 @@ export function App() {
             entityId={effectiveSelectedId}
             corePaths={highlight.corePaths}
             nodeMap={nodeMap}
-            isSyncingMarket={marketSyncMutation.isPending}
-            isSyncingFinancials={financialsSyncMutation.isPending}
+            isSyncingMarket={isSyncingMarket}
+            isSyncingFinancials={isSyncingFinancials}
             onSyncStockMarket={handleSyncStockMarket}
             onSyncStockFinancials={handleSyncStockFinancials}
             onNotify={handleNotify}
             onEntityDeleted={() => setSelectedEntityId(null)}
+            onSwitchTheme={(slug) => navigateToTheme(slug)}
             onClose={() => setSelectedEntityId(null)}
             onSelectEntity={handleSelectEntity}
           />
@@ -458,6 +532,30 @@ export function App() {
             onCreated={handleEntityCreated}
           />
         )}
+
+        {showBulkImport && (
+          <BulkImportModal
+            themeSlug={graph.theme.slug}
+            themeName={graph.theme.name}
+            layers={graph.layers}
+            nodes={graph.nodes}
+            onClose={() => setShowBulkImport(false)}
+            onImported={handleBulkImported}
+          />
+        )}
+
+        {compsModal.open && (
+          <SegmentCompsModal
+            themeSlug={graph.theme.slug}
+            themeName={graph.theme.name}
+            initialSubSegment={compsModal.subSegment}
+            onClose={() => setCompsModal({ open: false, subSegment: null })}
+            onSelectEntity={handleSelectEntity}
+            onNotify={handleNotify}
+          />
+        )}
+
+        {showDiagnostics && <DiagnosticsModal onClose={() => setShowDiagnostics(false)} />}
       </main>
     </div>
   );
