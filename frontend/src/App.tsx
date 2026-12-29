@@ -27,7 +27,7 @@ import { formatSyncTimestamp } from './utils/financialFormat';
 import { MAX_VISIBLE_PER_SEGMENT, makeSegmentKey } from './utils/graphLayout';
 import { computeHighlightState, filterGraph } from './utils/graphTraversal';
 import { computeTaskPercent, formatTaskProgressLabel } from './utils/syncTaskHelper';
-import { formatTopologyFreshnessLabel } from './utils/topologyRefreshHelper';
+import { resolveTopologyFreshness } from './utils/topologyRefreshHelper';
 
 interface ToastNotice {
   tone: 'success' | 'warning' | 'error';
@@ -446,7 +446,7 @@ export function App() {
   }
 
   const themeMarketSyncTime = graph.theme.last_market_sync_at;
-  const topoFreshnessLabel = formatTopologyFreshnessLabel(graph.theme);
+  const topoFreshness = resolveTopologyFreshness(graph.theme);
   const activeTask = financialsTask ?? marketTask;
   const isPreviewingTopo = previewTopologyMutation.isPending;
 
@@ -503,10 +503,7 @@ export function App() {
           }}
           title={[
             activeTask ? activeTask.message : null,
-            `图谱最近更新：${topoFreshnessLabel}`,
-            graph.theme.last_topology_check_at
-              ? `最近外部拓扑比对：${formatSyncTimestamp(graph.theme.last_topology_check_at)}`
-              : null,
+            ...topoFreshness.tooltipLines,
             themeMarketSyncTime
               ? `本板块行情最近更新：${formatSyncTimestamp(themeMarketSyncTime)}`
               : '本板块尚未同步实盘行情',
@@ -547,10 +544,20 @@ export function App() {
             </>
           ) : (
             <div className="tabular-nums flex items-center gap-2">
-              <span data-testid="canvas-topo-time" className="inline-flex items-center gap-1">
-                <GitBranch className="h-3 w-3 shrink-0 text-indigo-600" />
-                <span className="text-ink-muted">图谱</span>
-                <span className="font-semibold text-ink-primary">{topoFreshnessLabel}</span>
+              <span
+                data-testid="canvas-topo-time"
+                data-topo-freshness={topoFreshness.mode}
+                className="inline-flex items-center gap-1"
+              >
+                {topoFreshness.isVerifiedLatest ? (
+                  <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-600" />
+                ) : (
+                  <GitBranch className="h-3 w-3 shrink-0 text-indigo-600" />
+                )}
+                <span className={topoFreshness.isVerifiedLatest ? 'font-medium text-emerald-700' : 'text-ink-muted'}>
+                  {topoFreshness.plaqueLabel}
+                </span>
+                <span className="font-semibold text-ink-primary">{topoFreshness.timeText}</span>
               </span>
               <span className="h-3 w-px bg-slate-200" />
               <span data-testid="canvas-market-time" className="inline-flex items-center gap-1">
@@ -649,7 +656,17 @@ export function App() {
             themeName={graph.theme.name}
             layers={graph.layers}
             preview={topologyPreview}
-            onClose={() => setTopologyPreview(null)}
+            onClose={() => {
+              const wasUpToDate = topologyPreview.decision === 'UP_TO_DATE';
+              const checkedFmt = formatSyncTimestamp(topologyPreview.checked_at);
+              setTopologyPreview(null);
+              if (wasUpToDate) {
+                setToast({
+                  tone: 'success',
+                  text: `「${graph.theme.name}」已核验为最新拓扑（${checkedFmt}），无需变更`,
+                });
+              }
+            }}
             onCommitted={handleTopologyCommitted}
             onNotify={handleNotify}
           />

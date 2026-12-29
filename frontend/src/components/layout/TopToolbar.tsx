@@ -22,7 +22,7 @@ import {
 import type { GraphNodeData, QuickFilter, ThemeSummary } from '../../types/graph';
 import { formatSyncTimestamp } from '../../utils/financialFormat';
 import { searchEntities } from '../../utils/searchMatch';
-import { formatTopologyFreshnessLabel } from '../../utils/topologyRefreshHelper';
+import { formatTopologyFreshnessLabel, resolveTopologyFreshness } from '../../utils/topologyRefreshHelper';
 
 interface TopToolbarProps {
   theme: ThemeSummary;
@@ -157,6 +157,7 @@ export function TopToolbar({
               </div>
               {themes.map((item) => {
                 const isActive = item.slug === theme.slug;
+                const itemFreshness = resolveTopologyFreshness(item);
                 return (
                   <button
                     key={item.slug}
@@ -184,8 +185,12 @@ export function TopToolbar({
                           {item.source_type === 'CURATED' ? '精校' : '自动'}
                         </span>
                       </div>
-                      <div className="tabular-nums mt-0.5 text-[10.5px] font-normal text-ink-muted">
-                        图谱更新 {formatTopologyFreshnessLabel(item)}
+                      <div
+                        className={`tabular-nums mt-0.5 text-[10.5px] font-normal ${
+                          itemFreshness.isVerifiedLatest ? 'text-emerald-700' : 'text-ink-muted'
+                        }`}
+                      >
+                        {itemFreshness.cardLabel} {itemFreshness.timeText}
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5 text-[11px] text-ink-muted">
@@ -446,19 +451,26 @@ export function TopToolbar({
                 </button>
               </div>
 
-              <div className="mt-2.5 space-y-1 rounded-lg border border-slate-100 bg-slate-50/90 px-3 py-2 text-[11px]">
-                <div className="flex items-center justify-between">
-                  <span className="text-ink-muted">最近图谱更新</span>
-                  <span className="tabular-nums font-semibold text-ink-primary">
-                    {formatTopologyFreshnessLabel(theme)}
-                  </span>
+              <div className="mt-2.5 space-y-1.5 rounded-lg border border-slate-100 bg-slate-50/90 px-3 py-2 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-ink-muted">最近核验最新</span>
+                  {theme.last_topology_check_at ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="rounded-full bg-emerald-50 px-1.5 py-[1px] text-[10px] font-semibold text-emerald-700">
+                        已是最新
+                      </span>
+                      <span className="tabular-nums font-semibold text-emerald-800">
+                        {formatSyncTimestamp(theme.last_topology_check_at)}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="text-ink-muted">尚未执行外部比对</span>
+                  )}
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-ink-muted">最近外部核验</span>
-                  <span className="tabular-nums text-ink-secondary">
-                    {theme.last_topology_check_at
-                      ? formatSyncTimestamp(theme.last_topology_check_at)
-                      : '尚未执行外部比对'}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-ink-muted">最近内容变更</span>
+                  <span className="tabular-nums font-medium text-ink-secondary">
+                    {formatTopologyFreshnessLabel(theme)}
                   </span>
                 </div>
               </div>

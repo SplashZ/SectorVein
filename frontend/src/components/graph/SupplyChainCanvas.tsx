@@ -274,6 +274,8 @@ export function SupplyChainCanvas({
       id: band.id,
       type: 'bandBackdrop',
       position: { x: band.x, y: band.y },
+      initialWidth: band.width,
+      initialHeight: band.height,
       data: {
         layerCode: band.layerCode,
         title: band.title,
@@ -292,6 +294,8 @@ export function SupplyChainCanvas({
       id: seg.id,
       type: 'segmentBackdrop',
       position: { x: seg.x, y: seg.y },
+      initialWidth: seg.width,
+      initialHeight: seg.height,
       data: {
         segmentKey: seg.segmentKey,
         layerCode: seg.layerCode,
@@ -340,6 +344,8 @@ export function SupplyChainCanvas({
           id: `entity-${entity.entity_id}`,
           type: nodeType,
           position: { x: pos.x, y: pos.y },
+          initialWidth: pos.width,
+          initialHeight: pos.height,
           data: {
             entity,
             isSelected,

@@ -126,8 +126,92 @@ export function buildTopologyCommitPayload(
   };
 }
 
-export function resolveEffectiveTopologyTime(theme: Pick<ThemeSummary, 'topology_updated_at' | 'updated_at'>): string | null {
+export interface TopologyFreshnessDisplay {
+  mode: 'VERIFIED_LATEST' | 'UPDATED' | 'INIT';
+  /** Concise label for canvas bottom-right plaque, e.g. '图谱最新' or '图谱' */
+  plaqueLabel: string;
+  /** Label for hub card & switcher menu, e.g. '已核验最新' or '图谱更新' */
+  cardLabel: string;
+  /** Formatted timestamp text (tabular-nums) */
+  timeText: string;
+  /** Whether last check confirmed up-to-date after (or alongside) latest structural edit */
+  isVerifiedLatest: boolean;
+  /** Multi-line tooltip lines showing both check time and structural content change time */
+  tooltipLines: string[];
+}
+
+function parseIsoMs(raw: string | null | undefined): number | null {
+  if (!raw) return null;
+  const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T');
+  const hasTz = /[zZ]|[+-]\d{2}:\d{2}$/.test(normalized);
+  const ms = Date.parse(hasTz ? normalized : `${normalized}Z`);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+export function resolveEffectiveTopologyTime(
+  theme: Pick<ThemeSummary, 'topology_updated_at' | 'updated_at'>,
+): string | null {
   return theme.topology_updated_at ?? theme.updated_at ?? null;
+}
+
+export function resolveTopologyFreshness(
+  theme: Pick<ThemeSummary, 'topology_updated_at' | 'last_topology_check_at' | 'updated_at'>,
+  fallback = '初始化就绪',
+): TopologyFreshnessDisplay {
+  const updatedRaw = resolveEffectiveTopologyTime(theme);
+  const checkedRaw = theme.last_topology_check_at ?? null;
+  const updatedMs = parseIsoMs(updatedRaw);
+  const checkedMs = parseIsoMs(checkedRaw);
+
+  const updatedFmt = updatedRaw ? formatSyncTimestamp(updatedRaw) : '';
+  const checkedFmt = checkedRaw ? formatSyncTimestamp(checkedRaw) : '';
+
+  // Verified up-to-date when a successful UP_TO_DATE / commit check occurred at or after latest content edit
+  if (checkedMs !== null && checkedFmt && (updatedMs === null || checkedMs >= updatedMs - 5_000)) {
+    const isCheckLaterThanEdit = updatedMs !== null && checkedMs - updatedMs > 60_000;
+    const tooltipLines = [
+      `最近核验最新：${checkedFmt}（与上游最新成分一致）`,
+      ...(updatedFmt
+        ? [
+            isCheckLaterThanEdit
+              ? `最近内容变更：${updatedFmt}（本次核验无新增/失效变动）`
+              : `最近内容变更：${updatedFmt}`,
+          ]
+        : []),
+    ];
+    return {
+      mode: 'VERIFIED_LATEST',
+      plaqueLabel: '图谱最新',
+      cardLabel: '已核验最新',
+      timeText: checkedFmt,
+      isVerifiedLatest: true,
+      tooltipLines,
+    };
+  }
+
+  if (updatedFmt) {
+    const tooltipLines = [
+      `图谱内容更新：${updatedFmt}`,
+      checkedFmt ? `上次外部核验：${checkedFmt}（之后有本地编辑）` : '尚未执行外部拓扑核验',
+    ];
+    return {
+      mode: 'UPDATED',
+      plaqueLabel: '图谱',
+      cardLabel: '图谱更新',
+      timeText: updatedFmt,
+      isVerifiedLatest: false,
+      tooltipLines,
+    };
+  }
+
+  return {
+    mode: 'INIT',
+    plaqueLabel: '图谱',
+    cardLabel: '图谱更新',
+    timeText: fallback,
+    isVerifiedLatest: false,
+    tooltipLines: ['图谱初始化就绪'],
+  };
 }
 
 export function formatTopologyFreshnessLabel(

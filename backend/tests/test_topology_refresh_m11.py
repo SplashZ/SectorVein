@@ -90,6 +90,7 @@ def test_m11_incremental_preview_commit_and_fingerprint_short_circuit():
         assert theme is not None
         assert theme.topology_updated_at is not None
         initial_topo_ts = theme.topology_updated_at
+        initial_check_ts = theme.last_topology_check_at
 
         # Evolved upstream: 688023 dropped, 300454 got new dated logic, 002463 newly added
         evolved_stocks = [
@@ -137,6 +138,8 @@ def test_m11_incremental_preview_commit_and_fingerprint_short_circuit():
             quote_fetcher=_fake_quote_fetcher,
         )
         assert preview.decision == "HAS_DIFF"
+        # HAS_DIFF preview must NOT prematurely claim verified-latest before user commits
+        assert theme.last_topology_check_at == initial_check_ts
         # Efficiency check: ONLY the delta candidate 002463 should trigger live quote fetching!
         assert queried_quote_batches == [["002463"]]
         assert [c.stock_code for c in preview.added_candidates] == ["002463"]
@@ -209,6 +212,8 @@ def test_m11_incremental_preview_commit_and_fingerprint_short_circuit():
         )
         assert second_preview.decision == "UP_TO_DATE"
         assert len(queried_quote_batches) == 1  # 0 extra quote calls
+        assert theme.last_topology_check_at is not None
+        assert theme.last_topology_check_at >= theme.topology_updated_at
 
 
 def test_m11_sanity_drop_guard_prevents_mass_wipeout():

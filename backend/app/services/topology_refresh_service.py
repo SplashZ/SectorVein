@@ -851,9 +851,8 @@ def build_topology_refresh_preview(
         )
     )
 
-    # Persist read-only check timestamp immediately
-    theme.last_topology_check_at = now
-    db.commit()
+    # Do NOT advance theme.last_topology_check_at while unapplied diffs remain pending;
+    # last_topology_check_at only updates on verified UP_TO_DATE or atomic commit.
 
     unchanged_count = max(0, existing_a_share_count - len(updated_items) - len(stale_items))
     return TopologyRefreshPreviewOut(

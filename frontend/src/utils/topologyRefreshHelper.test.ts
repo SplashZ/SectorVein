@@ -6,6 +6,7 @@ import {
   getOriginSourceLabel,
   initTopologyReviewDraft,
   resolveEffectiveTopologyTime,
+  resolveTopologyFreshness,
   selectInitialReviewTab,
   summarizeTopologyCommitDraft,
 } from './topologyRefreshHelper';
@@ -186,5 +187,37 @@ describe('topologyRefreshHelper (M11)', () => {
 
     expect(selectInitialReviewTab([], 0, 2)).toBe('stale');
     expect(selectInitialReviewTab([], 3, 0)).toBe('updated');
+  });
+
+  it('distinguishes VERIFIED_LATEST (checked up-to-date after older edit) from unverified UPDATED state', () => {
+    const verifiedAfterNoOp = resolveTopologyFreshness({
+      topology_updated_at: '2026-12-06T02:56:00Z',
+      last_topology_check_at: '2026-12-29T11:38:00Z',
+      updated_at: '2026-12-06T02:56:00Z',
+    });
+    expect(verifiedAfterNoOp.mode).toBe('VERIFIED_LATEST');
+    expect(verifiedAfterNoOp.isVerifiedLatest).toBe(true);
+    expect(verifiedAfterNoOp.plaqueLabel).toBe('图谱最新');
+    expect(verifiedAfterNoOp.cardLabel).toBe('已核验最新');
+    expect(verifiedAfterNoOp.timeText).toContain('12-29');
+    expect(verifiedAfterNoOp.tooltipLines.join(' ')).toContain('12-06');
+
+    const unverified = resolveTopologyFreshness({
+      topology_updated_at: '2026-12-06T02:56:00Z',
+      last_topology_check_at: null,
+      updated_at: '2026-12-06T02:56:00Z',
+    });
+    expect(unverified.mode).toBe('UPDATED');
+    expect(unverified.isVerifiedLatest).toBe(false);
+    expect(unverified.plaqueLabel).toBe('图谱');
+    expect(unverified.cardLabel).toBe('图谱更新');
+
+    const editedAfterCheck = resolveTopologyFreshness({
+      topology_updated_at: '2026-12-29T12:00:00Z',
+      last_topology_check_at: '2026-12-29T11:38:00Z',
+      updated_at: '2026-12-29T12:00:00Z',
+    });
+    expect(editedAfterCheck.mode).toBe('UPDATED');
+    expect(editedAfterCheck.isVerifiedLatest).toBe(false);
   });
 });

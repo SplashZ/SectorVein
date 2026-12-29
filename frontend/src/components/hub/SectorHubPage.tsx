@@ -38,7 +38,7 @@ import {
   getNeutralCategoryLabel,
   searchCatalogSectors,
 } from '../../utils/sectorSearch';
-import { formatTopologyFreshnessLabel } from '../../utils/topologyRefreshHelper';
+import { resolveTopologyFreshness } from '../../utils/topologyRefreshHelper';
 
 interface SectorHubPageProps {
   themes: ThemeSummary[];
@@ -753,6 +753,7 @@ export function SectorHubPage({
               {themes.map((theme) => {
                 const isCurated = theme.source_type === 'CURATED';
                 const isConfirmingDel = confirmDeleteSlug === theme.slug;
+                const topoFreshness = resolveTopologyFreshness(theme);
                 return (
                   <div
                     key={theme.slug}
@@ -878,19 +879,24 @@ export function SectorHubPage({
                       <div className="min-w-0 space-y-1 text-[11.5px]">
                         <div
                           data-testid={`hub-card-topo-time-${theme.slug}`}
-                          title={
-                            theme.last_topology_check_at
-                              ? `图谱结构最近更新：${formatTopologyFreshnessLabel(theme)}（最近外部比对：${formatSyncTimestamp(
-                                  theme.last_topology_check_at,
-                                )}）`
-                              : `图谱结构最近更新：${formatTopologyFreshnessLabel(theme)}`
-                          }
+                          data-topo-freshness={topoFreshness.mode}
+                          title={topoFreshness.tooltipLines.join('\n')}
                           className="flex items-center gap-1.5 truncate"
                         >
-                          <GitBranch className="h-3 w-3 shrink-0 text-indigo-600" />
-                          <span className="shrink-0 text-ink-muted">图谱更新</span>
+                          {topoFreshness.isVerifiedLatest ? (
+                            <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-600" />
+                          ) : (
+                            <GitBranch className="h-3 w-3 shrink-0 text-indigo-600" />
+                          )}
+                          <span
+                            className={`shrink-0 ${
+                              topoFreshness.isVerifiedLatest ? 'font-medium text-emerald-700' : 'text-ink-muted'
+                            }`}
+                          >
+                            {topoFreshness.cardLabel}
+                          </span>
                           <span className="tabular-nums truncate font-semibold text-ink-primary">
-                            {formatTopologyFreshnessLabel(theme)}
+                            {topoFreshness.timeText}
                           </span>
                         </div>
 
