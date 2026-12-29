@@ -7,6 +7,12 @@ export type QuickFilter = 'ALL' | 'CORE_ONLY' | 'DIRECT_ONLY' | 'A_SHARE_ONLY';
 export type HeatmapMode = 'STANDARD' | 'PCT_CHG' | 'PE_VALUATION' | 'FUND_FLOW' | 'PURITY';
 export type NodeHealthStatus = 'HEALTHY' | 'WATCH' | 'STALE' | 'VERIFIED_KEEP';
 export type NodeOriginSource = 'SEED' | 'AUTO_JYS' | 'AUTO_EM' | 'MANUAL' | string;
+export type FinancialsRefreshMode = 'MISSING_ONLY' | 'ALL' | 'SKIP';
+
+export interface FullChainRefreshOptions {
+  includeMarket: boolean;
+  financialsMode: FinancialsRefreshMode;
+}
 
 export interface ThemeSummary {
   id: number;
@@ -21,8 +27,10 @@ export interface ThemeSummary {
   a_share_count: number;
   segment_count: number;
   stale_count?: number;
+  missing_financials_count?: number;
   core_leaders: string[];
   last_market_sync_at: string | null;
+  last_financial_sync_at?: string | null;
   topology_updated_at?: string | null;
   last_topology_check_at?: string | null;
   updated_at: string | null;
@@ -353,7 +361,7 @@ export interface ThemeDeleteResponse {
 
 export interface AsyncSyncTask {
   task_id: string;
-  task_type: 'MARKET' | 'FINANCIALS' | string;
+  task_type: 'MARKET' | 'FINANCIALS' | 'FULL_SYNC' | string;
   theme_slug: string | null;
   status: 'PENDING' | 'RUNNING' | 'SUCCESS' | 'PARTIAL' | 'FAILED' | string;
   total_count: number;

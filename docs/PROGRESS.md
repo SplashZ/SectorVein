@@ -138,8 +138,8 @@
 
 - [x] 模型与无损迁移：`Theme` 幂等迁列新增 `topology_fingerprint` / `topology_updated_at`（回填存量时间）/ `last_topology_check_at`；`ThemeEntity` 幂等迁列新增 `origin_source`（按 `SEED` / `AUTO_JYS` / `AUTO_EM` / `MANUAL` 溯源回填）/ `last_seen_in_source_at` / `health_status` / `health_reasons_json`；全写路径（建图/种子/CRUD/批量导入/证据采纳/AI草稿应用）联动刷新 `topology_updated_at`
 - [x] 高效·稳定·精准增量引擎：新增 `services/topology_refresh_service.py` 与 `routers/topology.py`（`POST .../topology/refresh-preview`、`POST .../topology/refresh-commit`、`PATCH .../entities/{id}/health`），落地绑定源直连、SHA-256 快照指纹短路、差集腾讯行情批查与落库复用、上游断崖骤降熔断（Sanity Drop Guard）、五维失活量化评分、保护白名单（人工锁/活跃论点/近期实锤/`VERIFIED_KEEP`）、保守默认「降级沉底」与提交前连通性自愈（0 孤立节点/0 悬空边）
-- [x] 双端时效重排版与防误触审阅 UI：升级 `TopToolbar.tsx` 为 `行情 | 财报 | 拓扑` 三联胶囊 + 防误触二次确认浮层 + 板块下拉菜单图谱更新时间；重设计 `SectorHubPage.tsx` 研报封面卡「双轨时效底栏」与 `App.tsx` 右下角「三段式时效状态铭牌」；交付 `TopologyRefreshModal.tsx`、`topologyRefreshHelper.ts`、节点卡零几何漂移 `待复核` 微标与抽屉一键确认常驻有效
-- [x] 全量门禁与实盘浏览器 QA 通过：`scripts/verify_all.ps1` 7/7 全绿（`doctor` 16 表扩展列齐全、后端 `pytest` 48/48、前端 `vitest` 37/37、`tsc && vite build` 0 错）+ 隔离端 `1440×900` 实景验证（单行 `56px` 工具栏、二次确认 0 提前请求、实盘比对 67 股并原子提交新增 1 家+更新 10 家线索、时效同步刷新为 `12-29 18:39`、35 卡全程 0 重叠、抽屉防遮挡 `382.65px`、0 console error、0 4xx/5xx）
+- [x] 双端时效重排版与防误触审阅 UI：独立拆出浅靛蓝 **`全链更新`** 按钮（与纯白单项快刷 `行情 | 财报` 物理隔离 + 三步策略二次确认浮层 + `<1400px` 紧凑响应式稳守 `1280px+` 单行 `56px`）；落地后端原生锁定 `theme_slug` 的 `FULL_SYNC` 链式异步任务（`UP_TO_DATE` 零阻断直通 / `HAS_DIFF` 审阅落库后自动接力同步行情 + `补齐缺失` 或 `全链重刷` 财报）与板块级真实 `last_financial_sync_at` / `missing_financials_count`；重设计 `SectorHubPage.tsx` 研报封面卡「双轨时效底栏」与 `App.tsx` 右下角「三段式时效状态铭牌」（含翠绿 `图谱最新 / 已核验最新` 态）及 React Flow v12 `initialWidth/initialHeight` 零闪白修复
+- [x] 全量门禁与实盘浏览器 QA 通过：`scripts/verify_all.ps1` 7/7 全绿（`doctor` 16 表扩展列齐全、后端 `pytest` 49/49、前端 `vitest` 38/38、`tsc && vite build` 0 错）+ 隔离端 `1440×900` & `1280×800` 实景验证（单行 `56px` 零溢出、二次确认精准展示 `缺 12 家` / `缺 31 家` 财报差集、`UP_TO_DATE` 无弹窗直通 `FULL_SYNC` 37/37 成功、全程 0 闪白、0 重叠、0 console error、0 4xx/5xx）
 
 ---
 

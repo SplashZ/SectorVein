@@ -54,6 +54,8 @@ def create_async_sync_task(
             task_type=payload.task_type,
             theme_slug=payload.theme_slug,
             stock_codes=payload.stock_codes,
+            include_market=payload.include_market,
+            financials_mode=payload.financials_mode,
             session_factory=factory,
         )
     except ActiveTaskConflictError as exc:
@@ -98,7 +100,7 @@ async def stream_async_task(task_id: str, db: Session = Depends(get_db)) -> Stre
     )
 
 
-def build_system_diagnostics(db: Session, *, app_version: str = "1.6.0-m10") -> SystemDiagnosticsOut:
+def build_system_diagnostics(db: Session, *, app_version: str = "1.7.0-m11") -> SystemDiagnosticsOut:
     """Assemble offline redacted health checks, provider breakers, and recent run logs."""
     checks: list[DiagnosticCheckOut] = []
 

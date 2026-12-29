@@ -11,11 +11,11 @@ import threading
 from typing import Any, AsyncIterator, Callable, Sequence
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from ..database import SessionLocal
-from ..models import AsyncTaskRecord
+from ..models import AsyncTaskRecord, Entity, FinancialReport, Theme, ThemeEntity
 from ..schemas import AsyncTaskOut
 from .http_client import sanitize_diagnostic_text
 from .sync_service import (
@@ -142,36 +142,86 @@ def list_active_tasks(db: Session) -> list[AsyncTaskOut]:
     return [to_task_out(r) for r in rows]
 
 
+def _resolve_missing_financial_codes(
+    db: Session,
+    theme_slug: str | None = None,
+    stock_codes: Sequence[str] | None = None,
+) -> list[str]:
+    """Return A-share stock codes within target scope that currently have 0 financial report rows."""
+    stmt = select(Entity.id, Entity.stock_code).where(
+        Entity.entity_type == "A_SHARE",
+        Entity.stock_code.is_not(None),
+    )
+    if theme_slug:
+        stmt = (
+            stmt.join(ThemeEntity, ThemeEntity.entity_id == Entity.id)
+            .join(Theme, Theme.id == ThemeEntity.theme_id)
+            .where(Theme.slug == theme_slug)
+        )
+    if stock_codes:
+        cleaned = [c.strip() for c in stock_codes if c and c.strip()]
+        if cleaned:
+            stmt = stmt.where(Entity.stock_code.in_(cleaned))
+    stmt = stmt.order_by(Entity.id.asc())
+    candidates = [(eid, code) for eid, code in db.execute(stmt).all() if code]
+    if not candidates:
+        return []
+
+    cand_ids = [eid for eid, _ in candidates]
+    existing_fin_ids = set(
+        db.scalars(
+            select(func.distinct(FinancialReport.entity_id)).where(
+                FinancialReport.entity_id.in_(cand_ids)
+            )
+        ).all()
+    )
+    return [code for eid, code in candidates if eid not in existing_fin_ids]
+
+
 def submit_sync_task(
     db: Session,
     *,
     task_type: str,
     theme_slug: str | None = None,
     stock_codes: Sequence[str] | None = None,
+    include_market: bool = True,
+    financials_mode: str = "MISSING_ONLY",
     session_factory: sessionmaker[Session] | None = None,
     market_runner: Callable[..., Any] | None = None,
     financials_runner: Callable[..., Any] | None = None,
 ) -> AsyncTaskOut:
-    """Enqueue an async MARKET or FINANCIALS sync task; raises ActiveTaskConflictError on duplicate."""
+    """Enqueue an async MARKET, FINANCIALS, or chained FULL_SYNC task; raises ActiveTaskConflictError on conflict."""
     normalized_type = task_type.upper()
-    if normalized_type not in {"MARKET", "FINANCIALS"}:
+    if normalized_type not in {"MARKET", "FINANCIALS", "FULL_SYNC"}:
         raise ValueError(f"Unsupported task_type: {task_type}")
+    norm_fin_mode = (financials_mode or "MISSING_ONLY").upper()
+    if norm_fin_mode not in {"MISSING_ONLY", "ALL", "SKIP"}:
+        raise ValueError(f"Unsupported financials_mode: {financials_mode}")
 
     with _SUBMIT_LOCK:
+        if normalized_type == "FULL_SYNC":
+            conflict_types = {"MARKET", "FINANCIALS", "FULL_SYNC"}
+        else:
+            conflict_types = {normalized_type, "FULL_SYNC"}
+
         existing = db.scalar(
             select(AsyncTaskRecord)
             .where(
-                AsyncTaskRecord.task_type == normalized_type,
+                AsyncTaskRecord.task_type.in_(conflict_types),
                 AsyncTaskRecord.status.in_(ACTIVE_STATUSES),
             )
             .order_by(AsyncTaskRecord.created_at.desc())
             .limit(1)
         )
         if existing is not None:
-            label = "行情" if normalized_type == "MARKET" else "财报"
+            label = (
+                "全链更新"
+                if existing.task_type == "FULL_SYNC"
+                else ("行情" if existing.task_type == "MARKET" else "财报")
+            )
             raise ActiveTaskConflictError(
                 existing.task_id,
-                f"{label}同步任务正在进行中（可自动续接进度）",
+                f"{label}同步任务正在进行中（已自动续接实时进度）",
             )
 
         task_id = f"{normalized_type.lower()}_{uuid.uuid4().hex[:12]}"
@@ -207,54 +257,160 @@ def submit_sync_task(
             task_row.status = "RUNNING"
             task_row.started_at = _utcnow()
             task_row.updated_at = task_row.started_at
-            task_row.message = "正在执行同步..."
+            task_row.message = "正在启动全链同步..." if normalized_type == "FULL_SYNC" else "正在执行同步..."
             worker_db.commit()
             _publish(task_id, "progress", to_task_out(task_row).model_dump(mode="json"))
 
-            def _on_progress(
-                completed: int,
-                total: int,
-                success: int,
-                current_item: str | None,
-                provider: str,
-            ) -> None:
-                row = worker_db.get(AsyncTaskRecord, task_id)
-                if row is None:
-                    return
-                row.total_count = total
-                row.completed_count = completed
-                row.success_count = success
-                row.current_item = current_item
-                if provider:
-                    row.provider_used = provider
-                row.message = f"正在同步 {completed}/{total}（{current_item or ''}）" if total > 0 else "正在同步..."
-                row.updated_at = _utcnow()
-                worker_db.commit()
-                _publish(task_id, "progress", to_task_out(row).model_dump(mode="json"))
+            def _make_stage_progress(stage_prefix: str = "") -> Callable[[int, int, int, str | None, str], None]:
+                def _on_progress(
+                    completed: int,
+                    total: int,
+                    success: int,
+                    current_item: str | None,
+                    provider: str,
+                ) -> None:
+                    row = worker_db.get(AsyncTaskRecord, task_id)
+                    if row is None:
+                        return
+                    row.total_count = total
+                    row.completed_count = completed
+                    row.success_count = success
+                    item_display = f"{stage_prefix}{current_item}" if (stage_prefix and current_item) else (current_item or stage_prefix.strip())
+                    row.current_item = item_display or None
+                    if provider:
+                        row.provider_used = provider
+                    prefix_msg = f"{stage_prefix} " if stage_prefix else "正在同步 "
+                    row.message = f"{prefix_msg}{completed}/{total}（{current_item or ''}）".strip() if total > 0 else f"{prefix_msg}执行中..."
+                    row.updated_at = _utcnow()
+                    worker_db.commit()
+                    _publish(task_id, "progress", to_task_out(row).model_dump(mode="json"))
+
+                return _on_progress
 
             try:
-                if normalized_type == "MARKET":
-                    runner = market_runner or sync_market_snapshots
-                else:
-                    runner = financials_runner or sync_financial_reports
+                if normalized_type in {"MARKET", "FINANCIALS"}:
+                    runner = (market_runner or sync_market_snapshots) if normalized_type == "MARKET" else (financials_runner or sync_financial_reports)
+                    result = runner(
+                        worker_db,
+                        theme_slug=theme_slug,
+                        stock_codes=codes_list,
+                        progress_callback=_make_stage_progress(),
+                    )
+                    row = worker_db.get(AsyncTaskRecord, task_id)
+                    if row is None:
+                        return
+                    row.status = result.status
+                    row.total_count = result.total_count
+                    row.completed_count = result.total_count
+                    row.success_count = result.success_count
+                    row.failed_items_json = json.dumps(result.failed_items, ensure_ascii=False)
+                    row.current_item = None
+                    row.provider_used = result.provider_used
+                    row.message = result.message
+                    row.finished_at = _utcnow()
+                    row.updated_at = row.finished_at
+                    worker_db.commit()
+                    terminal_event = "failed" if row.status == "FAILED" else "completed"
+                    _publish(task_id, terminal_event, to_task_out(row).model_dump(mode="json"))
+                    return
 
-                result = runner(
-                    worker_db,
-                    theme_slug=theme_slug,
-                    stock_codes=codes_list,
-                    progress_callback=_on_progress,
-                )
+                # ── Chained FULL_SYNC execution (locked to theme_slug, survives F5 & tab switches) ──
+                m_runner = market_runner or sync_market_snapshots
+                f_runner = financials_runner or sync_financial_reports
+                stage_messages: list[str] = []
+                combined_failed: list[str] = []
+                combined_providers: list[str] = []
+                combined_total = 0
+                combined_success = 0
+                has_any_failure = False
+                has_any_success = False
+
+                if include_market:
+                    m_label = "阶段1/2 行情" if norm_fin_mode != "SKIP" else "行情"
+                    m_res = m_runner(
+                        worker_db,
+                        theme_slug=theme_slug,
+                        stock_codes=codes_list,
+                        progress_callback=_make_stage_progress(f"[{m_label}] "),
+                    )
+                    combined_total += m_res.total_count
+                    combined_success += m_res.success_count
+                    combined_failed.extend(m_res.failed_items)
+                    if m_res.provider_used:
+                        combined_providers.append(m_res.provider_used)
+                    if m_res.status == "FAILED":
+                        has_any_failure = True
+                    elif m_res.status == "PARTIAL":
+                        has_any_failure = True
+                        has_any_success = True
+                    else:
+                        has_any_success = True
+                    stage_messages.append(f"行情 {m_res.success_count}/{m_res.total_count} 成功")
+
+                if norm_fin_mode != "SKIP":
+                    if norm_fin_mode == "MISSING_ONLY":
+                        fin_codes: list[str] | None = _resolve_missing_financial_codes(
+                            worker_db,
+                            theme_slug=theme_slug,
+                            stock_codes=codes_list,
+                        )
+                    else:
+                        fin_codes = codes_list
+
+                    if norm_fin_mode == "MISSING_ONLY" and not fin_codes:
+                        stage_messages.append("全链财报均已齐备（0 家需补录）")
+                        has_any_success = True
+                    else:
+                        f_label = (
+                            ("阶段2/2 补齐财报" if norm_fin_mode == "MISSING_ONLY" else "阶段2/2 全链财报")
+                            if include_market
+                            else ("补齐财报" if norm_fin_mode == "MISSING_ONLY" else "全链财报")
+                        )
+                        f_res = f_runner(
+                            worker_db,
+                            theme_slug=theme_slug,
+                            stock_codes=fin_codes,
+                            progress_callback=_make_stage_progress(f"[{f_label}] "),
+                        )
+                        combined_total += f_res.total_count
+                        combined_success += f_res.success_count
+                        for fi in f_res.failed_items:
+                            if fi not in combined_failed:
+                                combined_failed.append(fi)
+                        if f_res.provider_used and f_res.provider_used not in combined_providers:
+                            combined_providers.append(f_res.provider_used)
+                        if f_res.status == "FAILED":
+                            has_any_failure = True
+                        elif f_res.status == "PARTIAL":
+                            has_any_failure = True
+                            has_any_success = True
+                        else:
+                            has_any_success = True
+                        fin_title = "补齐缺失财报" if norm_fin_mode == "MISSING_ONLY" else "全链财报"
+                        stage_messages.append(f"{fin_title} {f_res.success_count}/{f_res.total_count} 成功")
+
                 row = worker_db.get(AsyncTaskRecord, task_id)
                 if row is None:
                     return
-                row.status = result.status
-                row.total_count = result.total_count
-                row.completed_count = result.total_count
-                row.success_count = result.success_count
-                row.failed_items_json = json.dumps(result.failed_items, ensure_ascii=False)
+                if not include_market and norm_fin_mode == "SKIP":
+                    final_status = "SUCCESS"
+                    final_msg = "全链核验已完成（已按选项跳过行情与财报同步）"
+                else:
+                    final_status = (
+                        "SUCCESS"
+                        if not has_any_failure
+                        else ("PARTIAL" if has_any_success else "FAILED")
+                    )
+                    final_msg = "全链更新完成：" + "；".join(stage_messages)
+
+                row.status = final_status
+                row.total_count = combined_total
+                row.completed_count = combined_total
+                row.success_count = combined_success
+                row.failed_items_json = json.dumps(combined_failed, ensure_ascii=False)
                 row.current_item = None
-                row.provider_used = result.provider_used
-                row.message = result.message
+                row.provider_used = "+".join(combined_providers)
+                row.message = final_msg
                 row.finished_at = _utcnow()
                 row.updated_at = row.finished_at
                 worker_db.commit()

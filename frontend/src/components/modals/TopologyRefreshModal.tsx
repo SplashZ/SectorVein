@@ -36,6 +36,8 @@ interface TopologyRefreshModalProps {
   themeName: string;
   layers: ThemeLayer[];
   preview: TopologyRefreshPreviewResponse;
+  followUpSyncSummary?: string | null;
+  onSkipTopologyAndSync?: (() => void) | null;
   onClose: () => void;
   onCommitted: (res: TopologyRefreshCommitResponse) => void;
   onNotify: (tone: 'success' | 'warning' | 'error', text: string) => void;
@@ -60,6 +62,8 @@ export function TopologyRefreshModal({
   themeName,
   layers,
   preview,
+  followUpSyncSummary = null,
+  onSkipTopologyAndSync = null,
   onClose,
   onCommitted,
   onNotify,
@@ -212,13 +216,25 @@ export function TopologyRefreshModal({
             <p className="mt-1.5 max-w-lg text-[12.5px] leading-relaxed text-ink-secondary">
               {preview.sanity_warning ?? preview.message}
             </p>
-            <button
-              type="button"
-              onClick={onClose}
-              className="mt-6 rounded-xl border border-slate-200 bg-white px-5 py-2 text-[12.5px] font-semibold text-ink-primary transition hover:bg-slate-50"
-            >
-              我知道了（现有图谱未变更）
-            </button>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl border border-slate-200 bg-white px-5 py-2 text-[12.5px] font-semibold text-ink-primary transition hover:bg-slate-50"
+              >
+                仅关闭（现有图谱未变更）
+              </button>
+              {onSkipTopologyAndSync && (
+                <button
+                  type="button"
+                  data-testid="skip-topo-continue-sync-btn"
+                  onClick={onSkipTopologyAndSync}
+                  className="rounded-xl bg-[#0F172A] px-5 py-2 text-[12.5px] font-semibold text-white transition hover:bg-slate-800"
+                >
+                  跳过拓扑，仅同步行情与财报
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <>
@@ -677,15 +693,22 @@ export function TopologyRefreshModal({
 
             {/* Footer */}
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-200/90 bg-slate-50/80 px-6 py-3.5">
-              <div className="tabular-nums text-[12px] text-ink-secondary">
-                待应用变更：新增 <strong className="text-blue-700">{summary.addedCount}</strong> 家 ·
-                更新线索 <strong className="text-emerald-700">{summary.updatedCount}</strong> 家 ·
-                降级沉底 <strong className="text-amber-700">{summary.demoteCount}</strong> 家 ·
-                移出 <strong className="text-red-600">{summary.removeCount}</strong> 家
-                {summary.verifyKeepCount > 0 && (
-                  <>
-                    {' '}· 确认常驻 <strong className="text-ink-primary">{summary.verifyKeepCount}</strong> 家
-                  </>
+              <div className="space-y-0.5 text-[12px]">
+                <div className="tabular-nums text-ink-secondary">
+                  待应用变更：新增 <strong className="text-blue-700">{summary.addedCount}</strong> 家 ·
+                  更新线索 <strong className="text-emerald-700">{summary.updatedCount}</strong> 家 ·
+                  降级沉底 <strong className="text-amber-700">{summary.demoteCount}</strong> 家 ·
+                  移出 <strong className="text-red-600">{summary.removeCount}</strong> 家
+                  {summary.verifyKeepCount > 0 && (
+                    <>
+                      {' '}· 确认常驻 <strong className="text-ink-primary">{summary.verifyKeepCount}</strong> 家
+                    </>
+                  )}
+                </div>
+                {followUpSyncSummary && (
+                  <div className="text-[11px] font-medium text-indigo-700">
+                    落库后自动接力：{followUpSyncSummary}
+                  </div>
                 )}
               </div>
 
@@ -713,7 +736,7 @@ export function TopologyRefreshModal({
                   ) : (
                     <>
                       <CheckCircle2 className="h-3.5 w-3.5" />
-                      确认应用拓扑变更
+                      {followUpSyncSummary ? '确认应用并继续同步' : '确认应用拓扑变更'}
                     </>
                   )}
                 </button>

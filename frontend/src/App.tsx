@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ReactFlowProvider } from '@xyflow/react';
 import { AlertCircle, AlertTriangle, ArrowLeft, CheckCircle2, GitBranch, Loader2, Radio, X } from 'lucide-react';
@@ -17,6 +17,7 @@ import type {
   AsyncSyncTask,
   BulkImportCommitResponse,
   EntityDetail,
+  FullChainRefreshOptions,
   GraphNodeData,
   HeatmapMode,
   QuickFilter,
@@ -52,6 +53,21 @@ function writeThemeSlugToUrl(slug: string | null) {
   window.history.pushState({ theme: slug }, '', url.toString());
 }
 
+interface PendingFullChainContext {
+  themeSlug: string;
+  themeName: string;
+  options: FullChainRefreshOptions;
+}
+
+function describeFollowUpSync(opts: FullChainRefreshOptions | undefined): string | null {
+  if (!opts) return null;
+  const parts: string[] = [];
+  if (opts.includeMarket) parts.push('同步全链行情');
+  if (opts.financialsMode === 'MISSING_ONLY') parts.push('补齐缺失财报');
+  else if (opts.financialsMode === 'ALL') parts.push('重刷全链财报');
+  return parts.length > 0 ? parts.join(' + ') : null;
+}
+
 export function App() {
   const queryClient = useQueryClient();
   const [activeThemeSlug, setActiveThemeSlug] = useState<string | null>(() => readThemeSlugFromUrl());
@@ -69,6 +85,8 @@ export function App() {
   });
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [topologyPreview, setTopologyPreview] = useState<TopologyRefreshPreviewResponse | null>(null);
+  const [pendingFullChain, setPendingFullChain] = useState<PendingFullChainContext | null>(null);
+  const pendingFullChainRef = useRef<PendingFullChainContext | null>(null);
 
   const handleNotify = useCallback((tone: ToastNotice['tone'], text: string) => {
     setToast({ tone, text });
@@ -82,6 +100,8 @@ export function App() {
       setExpandedSegments(new Set());
       setShowAddModal(false);
       setShowBulkImport(false);
+      pendingFullChainRef.current = null;
+      setPendingFullChain(null);
       setTopologyPreview(null);
       setCompsModal({ open: false, subSegment: null });
       setHeatmapMode('STANDARD');
@@ -133,6 +153,8 @@ export function App() {
     setExpandedSegments(new Set());
     setShowAddModal(false);
     setShowBulkImport(false);
+    pendingFullChainRef.current = null;
+    setPendingFullChain(null);
     setTopologyPreview(null);
     setCompsModal({ open: false, subSegment: null });
     setHeatmapMode('STANDARD');
@@ -149,6 +171,9 @@ export function App() {
         queryClient.invalidateQueries({ queryKey: ['entity-detail'] }),
         queryClient.invalidateQueries({ queryKey: ['sync-status'] }),
         queryClient.invalidateQueries({ queryKey: ['system-diagnostics'] }),
+        task.theme_slug && task.theme_slug !== activeThemeSlug
+          ? queryClient.invalidateQueries({ queryKey: ['theme-graph', task.theme_slug] })
+          : Promise.resolve(),
       ]);
       const tone: ToastNotice['tone'] =
         task.status === 'SUCCESS' ? 'success' : task.status === 'PARTIAL' ? 'warning' : 'error';
@@ -160,8 +185,10 @@ export function App() {
   const {
     marketTask,
     financialsTask,
+    fullSyncTask,
     isSyncingMarket,
     isSyncingFinancials,
+    isSyncingFull,
     startSync,
   } = useSyncTasks({
     onTaskFinished: handleSyncTaskFinished,
@@ -314,18 +341,59 @@ export function App() {
     [queryClient, activeThemeSlug],
   );
 
+  const launchFollowUpFullSync = useCallback(
+    (ctx: PendingFullChainContext | null, prefixNotice?: string) => {
+      if (!ctx) return false;
+      const { themeSlug, options } = ctx;
+      if (!options.includeMarket && options.financialsMode === 'SKIP') {
+        return false;
+      }
+      if (prefixNotice) {
+        setToast({ tone: 'success', text: prefixNotice });
+      }
+      void startSync('FULL_SYNC', {
+        theme_slug: themeSlug,
+        include_market: options.includeMarket,
+        financials_mode: options.financialsMode,
+      });
+      return true;
+    },
+    [startSync],
+  );
+
   const previewTopologyMutation = useMutation({
-    mutationFn: (slug: string) => previewTopologyRefresh(slug, false),
-    onSuccess: async (res) => {
-      setTopologyPreview(res);
+    mutationFn: (ctx: PendingFullChainContext) => previewTopologyRefresh(ctx.themeSlug, false),
+    onSuccess: async (res, ctx) => {
       await Promise.all([
-        activeThemeSlug
-          ? queryClient.invalidateQueries({ queryKey: ['theme-graph', activeThemeSlug] })
-          : Promise.resolve(),
+        queryClient.invalidateQueries({ queryKey: ['theme-graph', ctx.themeSlug] }),
         queryClient.invalidateQueries({ queryKey: ['themes'] }),
       ]);
+
+      // Seamless passthrough when topology is already UP_TO_DATE (zero blocking modal!)
+      if (res.decision === 'UP_TO_DATE') {
+        pendingFullChainRef.current = null;
+        setPendingFullChain(null);
+        const followSummary = describeFollowUpSync(ctx.options);
+        const checkedFmt = formatSyncTimestamp(res.checked_at);
+        if (followSummary) {
+          launchFollowUpFullSync(
+            ctx,
+            `「${ctx.themeName}」拓扑已核验最新（${checkedFmt}），正在自动${followSummary}...`,
+          );
+        } else {
+          setToast({
+            tone: 'success',
+            text: `「${ctx.themeName}」已核验为最新拓扑（${checkedFmt}），无需变更`,
+          });
+        }
+        return;
+      }
+
+      setTopologyPreview(res);
     },
     onError: (err) => {
+      pendingFullChainRef.current = null;
+      setPendingFullChain(null);
       setToast({
         tone: 'error',
         text: err instanceof Error ? err.message : '拉取产业链拓扑比对失败，请稍后重试',
@@ -333,29 +401,56 @@ export function App() {
     },
   });
 
-  const handleConfirmRefreshTopology = useCallback(() => {
-    if (!activeThemeSlug || previewTopologyMutation.isPending) return;
-    previewTopologyMutation.mutate(activeThemeSlug);
-  }, [activeThemeSlug, previewTopologyMutation]);
+  const handleConfirmFullChainRefresh = useCallback(
+    (options: FullChainRefreshOptions) => {
+      if (!activeThemeSlug || !graph || previewTopologyMutation.isPending) return;
+      const ctx: PendingFullChainContext = {
+        themeSlug: activeThemeSlug,
+        themeName: graph.theme.name,
+        options,
+      };
+      pendingFullChainRef.current = ctx;
+      setPendingFullChain(ctx);
+      previewTopologyMutation.mutate(ctx);
+    },
+    [activeThemeSlug, graph, previewTopologyMutation],
+  );
 
   const handleTopologyCommitted = useCallback(
     async (res: TopologyRefreshCommitResponse) => {
+      const ctx = pendingFullChainRef.current;
+      pendingFullChainRef.current = null;
+      setPendingFullChain(null);
       setTopologyPreview(null);
       await Promise.all([
-        activeThemeSlug
-          ? queryClient.invalidateQueries({ queryKey: ['theme-graph', activeThemeSlug] })
-          : Promise.resolve(),
+        queryClient.invalidateQueries({ queryKey: ['theme-graph', res.theme_slug] }),
         queryClient.invalidateQueries({ queryKey: ['themes'] }),
         queryClient.invalidateQueries({ queryKey: ['entity-detail'] }),
         queryClient.invalidateQueries({ queryKey: ['sync-status'] }),
       ]);
-      setToast({
-        tone: 'success',
-        text: res.message,
-      });
+      const followSummary = describeFollowUpSync(ctx?.options);
+      if (ctx && followSummary) {
+        launchFollowUpFullSync(ctx, `${res.message}；正在自动${followSummary}...`);
+      } else {
+        setToast({
+          tone: 'success',
+          text: res.message,
+        });
+      }
     },
-    [queryClient, activeThemeSlug],
+    [queryClient, launchFollowUpFullSync],
   );
+
+  const handleSkipTopologyAndSync = useCallback(() => {
+    const ctx = pendingFullChainRef.current;
+    pendingFullChainRef.current = null;
+    setPendingFullChain(null);
+    setTopologyPreview(null);
+    const followSummary = describeFollowUpSync(ctx?.options);
+    if (ctx && followSummary) {
+      launchFollowUpFullSync(ctx, `已保留现有图谱结构，正在后台${followSummary}...`);
+    }
+  }, [launchFollowUpFullSync]);
 
   const toastNode = toast && (
     <div
@@ -446,9 +541,11 @@ export function App() {
   }
 
   const themeMarketSyncTime = graph.theme.last_market_sync_at;
+  const themeFinancialSyncTime = graph.theme.last_financial_sync_at ?? null;
   const topoFreshness = resolveTopologyFreshness(graph.theme);
-  const activeTask = financialsTask ?? marketTask;
+  const activeTask = fullSyncTask ?? financialsTask ?? marketTask;
   const isPreviewingTopo = previewTopologyMutation.isPending;
+  const followUpSyncSummary = describeFollowUpSync(pendingFullChain?.options);
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-canvas">
@@ -459,6 +556,7 @@ export function App() {
         filter={filter}
         isSyncingMarket={isSyncingMarket}
         isSyncingFinancials={isSyncingFinancials}
+        isSyncingFull={isSyncingFull}
         isRefreshingTopology={isPreviewingTopo}
         onBackToHub={() => navigateToTheme(null)}
         onSwitchTheme={(slug) => navigateToTheme(slug)}
@@ -468,7 +566,7 @@ export function App() {
         onOpenAddEntity={() => setShowAddModal(true)}
         onSyncMarket={handleSyncAllMarket}
         onSyncFinancials={handleSyncAllFinancials}
-        onConfirmRefreshTopology={handleConfirmRefreshTopology}
+        onConfirmFullChainRefresh={handleConfirmFullChainRefresh}
         onOpenBulkImport={() => setShowBulkImport(true)}
         onOpenComps={() => setCompsModal({ open: true, subSegment: null })}
         onOpenDiagnostics={() => setShowDiagnostics(true)}
@@ -507,9 +605,9 @@ export function App() {
             themeMarketSyncTime
               ? `本板块行情最近更新：${formatSyncTimestamp(themeMarketSyncTime)}`
               : '本板块尚未同步实盘行情',
-            finLog?.finished_at
-              ? `最近财报同步：${formatSyncTimestamp(finLog.finished_at)}`
-              : '财报可按需点击顶部按钮同步',
+            themeFinancialSyncTime
+              ? `本板块财报最近更新：${formatSyncTimestamp(themeFinancialSyncTime)}`
+              : '本板块尚未同步定期财报',
           ]
             .filter(Boolean)
             .join('\n')}
@@ -581,12 +679,12 @@ export function App() {
                   <span className="text-ink-muted">行情待同步</span>
                 )}
               </span>
-              {finLog?.finished_at && (
-                <span className="hidden items-center gap-2 xl:inline-flex">
+              {themeFinancialSyncTime && (
+                <span data-testid="canvas-financial-time" className="hidden items-center gap-2 xl:inline-flex">
                   <span className="h-3 w-px bg-slate-200" />
                   <span>
                     <span className="text-ink-muted">财报 </span>
-                    {formatSyncTimestamp(finLog.finished_at)}
+                    {formatSyncTimestamp(themeFinancialSyncTime)}
                   </span>
                 </span>
               )}
@@ -652,20 +750,16 @@ export function App() {
 
         {topologyPreview && (
           <TopologyRefreshModal
-            themeSlug={graph.theme.slug}
-            themeName={graph.theme.name}
+            themeSlug={pendingFullChain?.themeSlug ?? graph.theme.slug}
+            themeName={pendingFullChain?.themeName ?? graph.theme.name}
             layers={graph.layers}
             preview={topologyPreview}
+            followUpSyncSummary={followUpSyncSummary}
+            onSkipTopologyAndSync={followUpSyncSummary ? handleSkipTopologyAndSync : null}
             onClose={() => {
-              const wasUpToDate = topologyPreview.decision === 'UP_TO_DATE';
-              const checkedFmt = formatSyncTimestamp(topologyPreview.checked_at);
+              pendingFullChainRef.current = null;
+              setPendingFullChain(null);
               setTopologyPreview(null);
-              if (wasUpToDate) {
-                setToast({
-                  tone: 'success',
-                  text: `「${graph.theme.name}」已核验为最新拓扑（${checkedFmt}），无需变更`,
-                });
-              }
             }}
             onCommitted={handleTopologyCommitted}
             onNotify={handleNotify}

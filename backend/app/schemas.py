@@ -36,8 +36,10 @@ class ThemeSummaryOut(_Schema):
     a_share_count: int
     segment_count: int = 0
     stale_count: int = 0
+    missing_financials_count: int = 0
     core_leaders: list[str] = Field(default_factory=list)
     last_market_sync_at: datetime | None = None
+    last_financial_sync_at: datetime | None = None
     topology_updated_at: datetime | None = None
     last_topology_check_at: datetime | None = None
     updated_at: datetime | None = None
@@ -434,9 +436,11 @@ class ThemeDeleteOut(_Schema):
 
 
 class AsyncSyncTaskIn(BaseModel):
-    task_type: Literal["MARKET", "FINANCIALS"]
+    task_type: Literal["MARKET", "FINANCIALS", "FULL_SYNC"]
     theme_slug: str | None = None
     stock_codes: list[str] | None = None
+    include_market: bool = True
+    financials_mode: Literal["MISSING_ONLY", "ALL", "SKIP"] = "MISSING_ONLY"
 
 
 class AsyncTaskOut(_Schema):

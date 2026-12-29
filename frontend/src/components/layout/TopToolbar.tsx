@@ -19,7 +19,13 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import type { GraphNodeData, QuickFilter, ThemeSummary } from '../../types/graph';
+import type {
+  FinancialsRefreshMode,
+  FullChainRefreshOptions,
+  GraphNodeData,
+  QuickFilter,
+  ThemeSummary,
+} from '../../types/graph';
 import { formatSyncTimestamp } from '../../utils/financialFormat';
 import { searchEntities } from '../../utils/searchMatch';
 import { formatTopologyFreshnessLabel, resolveTopologyFreshness } from '../../utils/topologyRefreshHelper';
@@ -31,6 +37,7 @@ interface TopToolbarProps {
   filter: QuickFilter;
   isSyncingMarket: boolean;
   isSyncingFinancials: boolean;
+  isSyncingFull?: boolean;
   isRefreshingTopology?: boolean;
   onBackToHub: () => void;
   onSwitchTheme: (slug: string) => void;
@@ -40,7 +47,7 @@ interface TopToolbarProps {
   onOpenAddEntity: () => void;
   onSyncMarket: () => void;
   onSyncFinancials: () => void;
-  onConfirmRefreshTopology?: () => void;
+  onConfirmFullChainRefresh?: (options: FullChainRefreshOptions) => void;
   onOpenBulkImport: () => void;
   onOpenComps: () => void;
   onOpenDiagnostics: () => void;
@@ -60,6 +67,7 @@ export function TopToolbar({
   filter,
   isSyncingMarket,
   isSyncingFinancials,
+  isSyncingFull = false,
   isRefreshingTopology = false,
   onBackToHub,
   onSwitchTheme,
@@ -69,7 +77,7 @@ export function TopToolbar({
   onOpenAddEntity,
   onSyncMarket,
   onSyncFinancials,
-  onConfirmRefreshTopology,
+  onConfirmFullChainRefresh,
   onOpenBulkImport,
   onOpenComps,
   onOpenDiagnostics,
@@ -79,19 +87,21 @@ export function TopToolbar({
   const [isThemeMenuOpen, setIsThemeMenuOpen] = useState(false);
   const [showLegend, setShowLegend] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
-  const [showTopoConfirm, setShowTopoConfirm] = useState(false);
+  const [showFullRefreshConfirm, setShowFullRefreshConfirm] = useState(false);
+  const [includeMarketOpt, setIncludeMarketOpt] = useState(true);
+  const [financialsModeOpt, setFinancialsModeOpt] = useState<FinancialsRefreshMode>('MISSING_ONLY');
   const inputRef = useRef<HTMLInputElement>(null);
-  const topoPopoverRef = useRef<HTMLDivElement>(null);
+  const fullRefreshPopoverRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!showTopoConfirm) return;
+    if (!showFullRefreshConfirm) return;
     const onDocMouseDown = (e: MouseEvent) => {
-      if (topoPopoverRef.current && !topoPopoverRef.current.contains(e.target as Node)) {
-        setShowTopoConfirm(false);
+      if (fullRefreshPopoverRef.current && !fullRefreshPopoverRef.current.contains(e.target as Node)) {
+        setShowFullRefreshConfirm(false);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowTopoConfirm(false);
+      if (e.key === 'Escape') setShowFullRefreshConfirm(false);
     };
     document.addEventListener('mousedown', onDocMouseDown);
     window.addEventListener('keydown', onKeyDown);
@@ -99,7 +109,10 @@ export function TopToolbar({
       document.removeEventListener('mousedown', onDocMouseDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [showTopoConfirm]);
+  }, [showFullRefreshConfirm]);
+
+  const anySyncBusy = isRefreshingTopology || isSyncingFull || isSyncingMarket || isSyncingFinancials;
+  const missingFinCount = theme.missing_financials_count ?? 0;
 
   const matches = useMemo(() => searchEntities(nodes, query, 8), [nodes, query]);
   const relayCount = Math.max(0, theme.entity_count - theme.a_share_count - 1);
@@ -389,61 +402,42 @@ export function TopToolbar({
           新增标的
         </button>
 
-        <div ref={topoPopoverRef} className="relative flex shrink-0 items-center rounded-lg border border-slate-200 bg-white p-0.5">
+        {/* Standalone Full-Chain Refresh Button + 2-Step Anti-Misoperation Popover */}
+        <div ref={fullRefreshPopoverRef} className="relative shrink-0">
           <button
             type="button"
-            data-testid="sync-market-btn"
-            disabled={isSyncingMarket}
-            onClick={onSyncMarket}
-            title="同步全链 A 股最新行情与估值（支持多源自动降级）"
-            className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md px-2 text-[11px] font-medium text-ink-secondary transition hover:bg-slate-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <RefreshCw className={`h-3 w-3 text-blue-600 ${isSyncingMarket ? 'animate-spin' : ''}`} />
-            {isSyncingMarket ? '同步中' : '行情'}
-          </button>
-          <span className="h-3.5 w-px bg-slate-200" />
-          <button
-            type="button"
-            data-testid="sync-financials-btn"
-            disabled={isSyncingFinancials}
-            onClick={onSyncFinancials}
-            title="同步全链 A 股近 4 季度及近 3 年度财报（保护人工锁定记录）"
-            className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md px-2 text-[11px] font-medium text-ink-secondary transition hover:bg-slate-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <Database className={`h-3 w-3 text-emerald-600 ${isSyncingFinancials ? 'animate-pulse' : ''}`} />
-            {isSyncingFinancials ? '同步中' : '财报'}
-          </button>
-          <span className="h-3.5 w-px bg-slate-200" />
-          <button
-            type="button"
-            data-testid="sync-topology-btn"
-            disabled={isRefreshingTopology}
-            onClick={() => setShowTopoConfirm((v) => !v)}
-            title="增量比对最新产业链拓扑成分与节点健康度（需二次确认后拉取）"
+            data-testid="full-chain-refresh-btn"
+            disabled={anySyncBusy}
+            onClick={() => setShowFullRefreshConfirm((v) => !v)}
+            title="一站式更新当前板块：产业链拓扑增量比对 + 最新行情 + 定期财报（需二次确认）"
             className={[
-              'inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md px-2 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-60',
-              showTopoConfirm
-                ? 'bg-indigo-50 text-indigo-700'
-                : 'text-ink-secondary hover:bg-slate-50 hover:text-indigo-700',
+              'inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-[12px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-60',
+              showFullRefreshConfirm
+                ? 'border-indigo-300 bg-indigo-100/85 text-indigo-800 shadow-2xs'
+                : 'border-indigo-200/95 bg-indigo-50/70 text-indigo-700 hover:border-indigo-300 hover:bg-indigo-100/60',
             ].join(' ')}
           >
-            <GitBranch className={`h-3 w-3 text-indigo-600 ${isRefreshingTopology ? 'animate-spin' : ''}`} />
-            {isRefreshingTopology ? '比对中' : '拓扑'}
+            <GitBranch
+              className={`h-3.5 w-3.5 shrink-0 text-indigo-600 ${
+                isRefreshingTopology || isSyncingFull ? 'animate-spin' : ''
+              }`}
+            />
+            {isRefreshingTopology ? '比对拓扑...' : isSyncingFull ? '全链同步中' : '全链更新'}
           </button>
 
-          {showTopoConfirm && (
+          {showFullRefreshConfirm && (
             <div
-              data-testid="topo-confirm-popover"
-              className="absolute right-0 top-10 z-50 w-80 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xl"
+              data-testid="full-refresh-popover"
+              className="absolute right-0 top-10 z-50 w-[348px] rounded-xl border border-slate-200 bg-white p-4 shadow-xl"
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-ink-primary">
+                <div className="inline-flex items-center gap-1.5 text-[13px] font-bold text-ink-primary">
                   <ShieldCheck className="h-4 w-4 text-indigo-600" />
-                  增量刷新产业链拓扑
+                  「{theme.name}」全链更新
                 </div>
                 <button
                   type="button"
-                  onClick={() => setShowTopoConfirm(false)}
+                  onClick={() => setShowFullRefreshConfirm(false)}
                   aria-label="关闭确认框"
                   className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
                 >
@@ -451,9 +445,10 @@ export function TopToolbar({
                 </button>
               </div>
 
+              {/* Per-theme authentic 3-track timestamps */}
               <div className="mt-2.5 space-y-1.5 rounded-lg border border-slate-100 bg-slate-50/90 px-3 py-2 text-[11px]">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-ink-muted">最近核验最新</span>
+                  <span className="text-ink-muted">拓扑结构</span>
                   {theme.last_topology_check_at ? (
                     <span className="inline-flex items-center gap-1.5">
                       <span className="rounded-full bg-emerald-50 px-1.5 py-[1px] text-[10px] font-semibold text-emerald-700">
@@ -464,55 +459,171 @@ export function TopToolbar({
                       </span>
                     </span>
                   ) : (
-                    <span className="text-ink-muted">尚未执行外部比对</span>
+                    <span className="tabular-nums font-medium text-ink-secondary">
+                      变更于 {formatTopologyFreshnessLabel(theme)}
+                    </span>
                   )}
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-ink-muted">最近内容变更</span>
+                  <span className="text-ink-muted">本板块行情</span>
                   <span className="tabular-nums font-medium text-ink-secondary">
-                    {formatTopologyFreshnessLabel(theme)}
+                    {theme.last_market_sync_at
+                      ? formatSyncTimestamp(theme.last_market_sync_at)
+                      : '待同步实盘'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-ink-muted">本板块财报</span>
+                  <span className="tabular-nums font-medium text-ink-secondary">
+                    {theme.last_financial_sync_at
+                      ? formatSyncTimestamp(theme.last_financial_sync_at)
+                      : '尚未同步'}
+                    {missingFinCount > 0 ? `（缺 ${missingFinCount} 家）` : ''}
                   </span>
                 </div>
               </div>
 
-              <p className="mt-2.5 text-[11.5px] leading-relaxed text-ink-secondary">
-                将拉取「{theme.name}」外部最新成分进行<strong>只读差异比对</strong>，不会直接修改图谱；已人工锁定字段与活跃投资论点全程受保护。
-              </p>
+              {/* 3-Step Pipeline Configuration */}
+              <div className="mt-3 space-y-2 text-[11.5px]">
+                <div className="flex items-start gap-2 rounded-lg border border-indigo-100 bg-indigo-50/45 px-2.5 py-2 text-ink-primary">
+                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-600" />
+                  <div>
+                    <div className="font-semibold">1. 产业链拓扑增量比对</div>
+                    <div className="mt-0.5 text-[10.5px] leading-snug text-ink-secondary">
+                      有结构差异时弹窗审阅（保护人工锁与论点），无差异自动直通下一步
+                    </div>
+                  </div>
+                </div>
 
-              <div className="mt-3 flex items-center justify-end gap-2">
+                <label className="flex cursor-pointer items-center justify-between rounded-lg border border-slate-200/85 bg-white px-2.5 py-2 transition hover:border-slate-300">
+                  <span className="flex items-center gap-2 font-medium text-ink-primary">
+                    <input
+                      type="checkbox"
+                      data-testid="full-opt-market-checkbox"
+                      checked={includeMarketOpt}
+                      onChange={(e) => setIncludeMarketOpt(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600"
+                    />
+                    2. 同步本板块实时行情与估值
+                  </span>
+                  <span className="text-[10.5px] text-ink-muted">约 3–5 秒</span>
+                </label>
+
+                <div className="rounded-lg border border-slate-200/85 bg-white px-2.5 py-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium text-ink-primary">3. 定期财报同步策略</span>
+                    <span className="text-[10.5px] text-ink-muted">保护人工锁财报</span>
+                  </div>
+                  <div className="mt-1.5 grid grid-cols-3 gap-1 rounded-lg bg-slate-100/85 p-0.5 text-[11px]">
+                    <button
+                      type="button"
+                      data-testid="full-opt-fin-missing"
+                      onClick={() => setFinancialsModeOpt('MISSING_ONLY')}
+                      className={[
+                        'rounded-md px-1.5 py-1 font-medium transition',
+                        financialsModeOpt === 'MISSING_ONLY'
+                          ? 'bg-white font-semibold text-indigo-700 shadow-2xs'
+                          : 'text-ink-secondary hover:text-ink-primary',
+                      ].join(' ')}
+                    >
+                      补齐缺失{missingFinCount > 0 ? `(${missingFinCount})` : ''}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="full-opt-fin-all"
+                      onClick={() => setFinancialsModeOpt('ALL')}
+                      className={[
+                        'rounded-md px-1.5 py-1 font-medium transition',
+                        financialsModeOpt === 'ALL'
+                          ? 'bg-white font-semibold text-indigo-700 shadow-2xs'
+                          : 'text-ink-secondary hover:text-ink-primary',
+                      ].join(' ')}
+                    >
+                      全链重刷
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="full-opt-fin-skip"
+                      onClick={() => setFinancialsModeOpt('SKIP')}
+                      className={[
+                        'rounded-md px-1.5 py-1 font-medium transition',
+                        financialsModeOpt === 'SKIP'
+                          ? 'bg-white font-semibold text-slate-700 shadow-2xs'
+                          : 'text-ink-secondary hover:text-ink-primary',
+                      ].join(' ')}
+                    >
+                      本次跳过
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-3.5 flex items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowTopoConfirm(false)}
-                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11.5px] font-medium text-ink-secondary transition hover:bg-slate-50"
+                  onClick={() => setShowFullRefreshConfirm(false)}
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[11.5px] font-medium text-ink-secondary transition hover:bg-slate-50"
                 >
                   取消
                 </button>
                 <button
                   type="button"
-                  data-testid="confirm-topo-preview-btn"
-                  disabled={isRefreshingTopology}
+                  data-testid="confirm-full-refresh-btn"
+                  disabled={anySyncBusy}
                   onClick={() => {
-                    setShowTopoConfirm(false);
-                    onConfirmRefreshTopology?.();
+                    setShowFullRefreshConfirm(false);
+                    onConfirmFullChainRefresh?.({
+                      includeMarket: includeMarketOpt,
+                      financialsMode: financialsModeOpt,
+                    });
                   }}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#0F172A] px-3 py-1.5 text-[11.5px] font-semibold text-white shadow-xs transition hover:bg-slate-800 disabled:opacity-60"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#0F172A] px-3.5 py-1.5 text-[11.5px] font-semibold text-white shadow-xs transition hover:bg-slate-800 disabled:opacity-60"
                 >
                   <GitBranch className="h-3 w-3" />
-                  确认拉取比对
+                  开始全链更新
                 </button>
               </div>
             </div>
           )}
         </div>
 
+        {/* Lightweight Quick Single-Dimension Refresh Capsule (Market | Financials only) */}
+        <div className="flex shrink-0 items-center rounded-lg border border-slate-200 bg-white p-0.5">
+          <button
+            type="button"
+            data-testid="sync-market-btn"
+            disabled={isSyncingMarket || isSyncingFull}
+            onClick={onSyncMarket}
+            title="仅快速同步本板块 A 股最新行情与估值"
+            className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md px-2 text-[11px] font-medium text-ink-secondary transition hover:bg-slate-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <RefreshCw className={`h-3 w-3 text-blue-600 ${isSyncingMarket ? 'animate-spin' : ''}`} />
+            {isSyncingMarket ? '同步中' : '行情'}
+          </button>
+          <span className="h-3.5 w-px bg-slate-200" />
+          <button
+            type="button"
+            data-testid="sync-financials-btn"
+            disabled={isSyncingFinancials || isSyncingFull}
+            onClick={onSyncFinancials}
+            title="仅同步本板块 A 股近 4 季度及近 3 年度财报（保护人工锁定记录）"
+            className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md px-2 text-[11px] font-medium text-ink-secondary transition hover:bg-slate-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <Database className={`h-3 w-3 text-emerald-600 ${isSyncingFinancials ? 'animate-pulse' : ''}`} />
+            {isSyncingFinancials ? '同步中' : '财报'}
+          </button>
+        </div>
+
         <div className="relative shrink-0">
           <button
             type="button"
+            title="地位分级与连线图例"
+            aria-label="地位分级与连线图例"
             onClick={() => setShowLegend((v) => !v)}
             className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 text-[12px] font-medium text-ink-secondary transition hover:border-slate-300 hover:text-ink-primary"
           >
             <Sparkles className="h-3.5 w-3.5 shrink-0 text-blue-600" />
-            图例
+            <span className="hidden min-[1400px]:inline">图例</span>
           </button>
           {showLegend && (
             <div className="absolute right-0 top-10 z-50 w-72 rounded-xl border border-slate-200 bg-white p-3.5 shadow-lg">
@@ -557,11 +668,13 @@ export function TopToolbar({
 
         <button
           type="button"
+          title="适应画布"
+          aria-label="适应画布"
           onClick={onResetView}
           className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 text-[12px] font-medium text-ink-secondary transition hover:border-slate-300 hover:text-ink-primary"
         >
           <Maximize2 className="h-3.5 w-3.5 shrink-0" />
-          适应画布
+          <span className="hidden min-[1400px]:inline">适应画布</span>
         </button>
 
         <div className="relative shrink-0">

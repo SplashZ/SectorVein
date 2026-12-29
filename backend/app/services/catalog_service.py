@@ -20,6 +20,7 @@ from ..database import SessionLocal
 from ..models import (
     CatalogMeta,
     Entity,
+    FinancialReport,
     MarketSnapshot,
     ResearchEvidence,
     SectorCatalog,
@@ -360,6 +361,23 @@ def build_theme_summary(db: Session, theme: Theme) -> ThemeSummaryOut:
         .where(ThemeEntity.theme_id == theme.id)
     )
 
+    last_financial_sync_at = db.scalar(
+        select(func.max(FinancialReport.updated_at))
+        .join(ThemeEntity, ThemeEntity.entity_id == FinancialReport.entity_id)
+        .where(ThemeEntity.theme_id == theme.id)
+    )
+
+    has_fin_a_share_count = (
+        db.scalar(
+            select(func.count(func.distinct(ThemeEntity.entity_id)))
+            .join(Entity, Entity.id == ThemeEntity.entity_id)
+            .join(FinancialReport, FinancialReport.entity_id == Entity.id)
+            .where(ThemeEntity.theme_id == theme.id, Entity.entity_type == "A_SHARE")
+        )
+        or 0
+    )
+    missing_financials_count = max(0, a_share - int(has_fin_a_share_count))
+
     stale_count = (
         db.scalar(
             select(func.count(ThemeEntity.id)).where(
@@ -385,8 +403,10 @@ def build_theme_summary(db: Session, theme: Theme) -> ThemeSummaryOut:
         a_share_count=a_share,
         segment_count=seg_count,
         stale_count=stale_count,
+        missing_financials_count=missing_financials_count,
         core_leaders=core_leaders,
         last_market_sync_at=_ensure_utc(last_market_sync_at),
+        last_financial_sync_at=_ensure_utc(last_financial_sync_at),
         topology_updated_at=_ensure_utc(effective_topo_updated),
         last_topology_check_at=_ensure_utc(theme.last_topology_check_at),
         updated_at=_ensure_utc(theme.updated_at),

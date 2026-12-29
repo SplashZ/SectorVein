@@ -19,6 +19,7 @@ import type {
   EntityUpdatePayload,
   FinancialOverridePayload,
   FinancialReport,
+  FinancialsRefreshMode,
   GraphEdgeData,
   ImportCapabilities,
   PreflightResponse,
@@ -41,6 +42,7 @@ import type {
   TopologyRefreshCommitResponse,
   TopologyRefreshPreviewResponse,
 } from '../types/graph';
+import { humanizeApiError } from '../utils/syncTaskHelper';
 
 const API_BASE = '/api';
 
@@ -56,11 +58,14 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     let detail = '';
     try {
       const parsed = await res.json();
-      detail = typeof parsed?.detail === 'string' ? parsed.detail : JSON.stringify(parsed);
+      detail = humanizeApiError(parsed, res.status);
     } catch {
-      detail = await res.text().catch(() => '');
+      const txt = await res.text().catch(() => '');
+      detail = txt && !txt.trim().startsWith('{') && !txt.includes('Traceback')
+        ? txt.trim().slice(0, 120)
+        : humanizeApiError(null, res.status);
     }
-    throw new Error(detail || `API ${path} failed (${res.status})`);
+    throw new Error(detail);
   }
   if (res.status === 204) {
     return undefined as T;
@@ -87,6 +92,8 @@ export function fetchSyncStatus(): Promise<SyncStatus> {
 export interface SyncTriggerPayload {
   theme_slug?: string;
   stock_codes?: string[];
+  include_market?: boolean;
+  financials_mode?: FinancialsRefreshMode;
 }
 
 export function triggerMarketSync(payload: SyncTriggerPayload = {}): Promise<SyncLog> {
@@ -198,20 +205,56 @@ export function deleteTheme(slug: string, force = false): Promise<ThemeDeleteRes
 export interface SubmitAsyncSyncResult {
   conflict: boolean;
   task_id: string;
+  effective_slot?: 'MARKET' | 'FINANCIALS' | 'FULL_SYNC';
   task?: AsyncSyncTask;
   detail?: string;
+  legacy_chained_financials?: {
+    theme_slug?: string;
+    stock_codes?: string[];
+  };
 }
 
 export async function submitAsyncSyncTask(payload: {
-  task_type: 'MARKET' | 'FINANCIALS';
+  task_type: 'MARKET' | 'FINANCIALS' | 'FULL_SYNC';
   theme_slug?: string;
   stock_codes?: string[];
+  include_market?: boolean;
+  financials_mode?: FinancialsRefreshMode;
 }): Promise<SubmitAsyncSyncResult> {
   const res = await fetch(`${API_BASE}/tasks/sync`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
+
+  // Seamless fallback if user's running backend instance hasn't been restarted for FULL_SYNC yet
+  if (res.status === 422 && payload.task_type === 'FULL_SYNC') {
+    const wantMarket = payload.include_market !== false;
+    const wantFin = (payload.financials_mode ?? 'MISSING_ONLY') !== 'SKIP';
+    if (wantMarket) {
+      const fb = await submitAsyncSyncTask({
+        task_type: 'MARKET',
+        theme_slug: payload.theme_slug,
+        stock_codes: payload.stock_codes,
+      });
+      return {
+        ...fb,
+        effective_slot: 'MARKET',
+        legacy_chained_financials: wantFin
+          ? { theme_slug: payload.theme_slug, stock_codes: payload.stock_codes }
+          : undefined,
+      };
+    }
+    if (wantFin) {
+      const fb = await submitAsyncSyncTask({
+        task_type: 'FINANCIALS',
+        theme_slug: payload.theme_slug,
+        stock_codes: payload.stock_codes,
+      });
+      return { ...fb, effective_slot: 'FINANCIALS' };
+    }
+  }
+
   if (res.status === 409) {
     const parsed = await res.json().catch(() => ({}));
     if (typeof parsed?.active_task_id === 'string' && parsed.active_task_id) {
@@ -227,14 +270,14 @@ export async function submitAsyncSyncTask(payload: {
     let detail = '';
     try {
       const parsed = await res.json();
-      detail = typeof parsed?.detail === 'string' ? parsed.detail : JSON.stringify(parsed);
+      detail = humanizeApiError(parsed, res.status);
     } catch {
-      detail = await res.text().catch(() => '');
+      detail = humanizeApiError(null, res.status);
     }
-    throw new Error(detail || `API /tasks/sync failed (${res.status})`);
+    throw new Error(detail);
   }
   const task = (await res.json()) as AsyncSyncTask;
-  return { conflict: false, task_id: task.task_id, task };
+  return { conflict: false, task_id: task.task_id, effective_slot: payload.task_type, task };
 }
 
 export function fetchAsyncTask(taskId: string): Promise<AsyncSyncTask> {
@@ -299,11 +342,11 @@ async function uploadMultipart<T>(path: string, file: File): Promise<T> {
     let detail = '';
     try {
       const parsed = await res.json();
-      detail = typeof parsed?.detail === 'string' ? parsed.detail : JSON.stringify(parsed);
+      detail = humanizeApiError(parsed, res.status, '文件上传解析失败，请检查文件格式后重试');
     } catch {
-      detail = await res.text().catch(() => '');
+      detail = humanizeApiError(null, res.status, '文件上传解析失败，请检查文件格式后重试');
     }
-    throw new Error(detail || `Upload ${path} failed (${res.status})`);
+    throw new Error(detail);
   }
   return (await res.json()) as T;
 }

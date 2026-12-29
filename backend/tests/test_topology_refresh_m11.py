@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import sessionmaker
@@ -11,15 +13,22 @@ from app.database import get_db, init_db
 from app.main import create_app
 from app.models import (
     Entity,
+    FinancialReport,
     InvestmentThesis,
     MarketSnapshot,
     Theme,
     ThemeEntity,
     ThemeRelation,
 )
-from app.schemas import TopologyAddedCommitItemIn, TopologyRefreshCommitIn, TopologyStaleActionIn
-from app.services.catalog_service import generate_theme_from_candidate
+from app.schemas import (
+    SyncLogOut,
+    TopologyAddedCommitItemIn,
+    TopologyRefreshCommitIn,
+    TopologyStaleActionIn,
+)
+from app.services.catalog_service import build_theme_summary, generate_theme_from_candidate
 from app.services.data_providers import MarketQuoteRecord
+from app.services.task_manager import get_task_snapshot, submit_sync_task
 from app.services.topology_refresh_service import (
     build_topology_refresh_preview,
     clear_topology_preview_cache_for_tests,
@@ -533,3 +542,162 @@ def test_m11_legacy_sqlite_migration_backfills_origin_and_topology_timestamps():
         ).fetchall()
         assert te_rows[0] == (1, "SEED", "HEALTHY")
         assert te_rows[1] == (2, "AUTO_EM", "HEALTHY")
+
+
+def test_m11_full_sync_chained_task_missing_financials_and_per_theme_timestamp():
+    _eng, Session = _make_memory_session()
+
+    stocks_a = [
+        {"code": "000034", "name": "神州数码", "segment": "整机服务器"},
+        {"code": "002837", "name": "英维克", "segment": "液冷散热"},
+        {"code": "002463", "name": "沪电股份", "segment": "高速PCB"},
+    ]
+    stocks_b = [
+        {"code": "300454", "name": "深信服", "segment": "云安全"},
+        {"code": "688023", "name": "安恒信息", "segment": "数据安全"},
+        {"code": "002439", "name": "启明星辰", "segment": "网安终端"},
+    ]
+
+    with Session() as db:
+        out_a = generate_theme_from_candidate(
+            db,
+            code="9101",
+            name="板块A算力",
+            sync_market=False,
+            chain_fetcher=lambda *_a, **_kw: _jys_payload(stocks_a),
+        )
+        out_b = generate_theme_from_candidate(
+            db,
+            code="9102",
+            name="板块B网安",
+            sync_market=False,
+            chain_fetcher=lambda *_a, **_kw: _jys_payload(stocks_b),
+        )
+        theme_a = db.scalar(select(Theme).where(Theme.slug == out_a.theme.slug))
+        theme_b = db.scalar(select(Theme).where(Theme.slug == out_b.theme.slug))
+        assert theme_a is not None and theme_b is not None
+
+        # Pre-populate financial reports ONLY for 000034 and 002837 in Theme A (002463 missing; Theme B has 0)
+        for code in ("000034", "002837"):
+            ent = db.scalar(select(Entity).where(Entity.stock_code == code))
+            assert ent is not None
+            db.add(
+                FinancialReport(
+                    entity_id=ent.id,
+                    report_period="2026Q3",
+                    period_type="QUARTER",
+                    revenue=25.4,
+                    net_profit=3.1,
+                    data_source="akshare_em",
+                )
+            )
+        db.commit()
+
+        sum_a = build_theme_summary(db, theme_a)
+        sum_b = build_theme_summary(db, theme_b)
+        assert sum_a.missing_financials_count == 1
+        assert sum_a.last_financial_sync_at is not None
+        # Theme B must NOT inherit Theme A's financial sync timestamp!
+        assert sum_b.missing_financials_count == 3
+        assert sum_b.last_financial_sync_at is None
+
+        market_calls: list[tuple[str | None, list[str] | None]] = []
+        fin_calls: list[tuple[str | None, list[str] | None]] = []
+
+        def _fake_market_runner(
+            worker_db,
+            *,
+            theme_slug=None,
+            stock_codes=None,
+            progress_callback=None,
+        ):
+            market_calls.append((theme_slug, list(stock_codes) if stock_codes else None))
+            if progress_callback:
+                progress_callback(3, 3, 3, "沪电股份", "tencent_qt")
+            return SyncLogOut(
+                sync_type="MARKET",
+                status="SUCCESS",
+                total_count=3,
+                success_count=3,
+                failed_items=[],
+                provider_used="tencent_qt",
+                message="成功同步 3/3 家行情",
+            )
+
+        def _fake_fin_runner(
+            worker_db,
+            *,
+            theme_slug=None,
+            stock_codes=None,
+            progress_callback=None,
+        ):
+            codes = list(stock_codes) if stock_codes else None
+            fin_calls.append((theme_slug, codes))
+            for c in codes or []:
+                ent = worker_db.scalar(select(Entity).where(Entity.stock_code == c))
+                if ent is not None:
+                    worker_db.add(
+                        FinancialReport(
+                            entity_id=ent.id,
+                            report_period="2026Q3",
+                            period_type="QUARTER",
+                            revenue=41.2,
+                            net_profit=7.8,
+                            data_source="akshare_em",
+                        )
+                    )
+            worker_db.commit()
+            cnt = len(codes) if codes else 3
+            if progress_callback:
+                progress_callback(cnt, cnt, cnt, "沪电股份", "akshare_em")
+            return SyncLogOut(
+                sync_type="FINANCIALS",
+                status="SUCCESS",
+                total_count=cnt,
+                success_count=cnt,
+                failed_items=[],
+                provider_used="akshare_em",
+                message=f"成功同步 {cnt}/{cnt} 家财报",
+            )
+
+        # Run 1: MISSING_ONLY should run market for Theme A, then ONLY fetch financials for missing ["002463"]!
+        task1 = submit_sync_task(
+            db,
+            task_type="FULL_SYNC",
+            theme_slug=theme_a.slug,
+            include_market=True,
+            financials_mode="MISSING_ONLY",
+            session_factory=Session,
+            market_runner=_fake_market_runner,
+            financials_runner=_fake_fin_runner,
+        )
+        for _ in range(50):
+            snap = get_task_snapshot(db, task1.task_id)
+            if snap and snap.status in {"SUCCESS", "PARTIAL", "FAILED"}:
+                break
+            time.sleep(0.03)
+        assert snap is not None and snap.status == "SUCCESS"
+        assert market_calls == [(theme_a.slug, None)]
+        assert fin_calls == [(theme_a.slug, ["002463"])]
+        assert "行情 3/3 成功" in snap.message
+        assert "补齐缺失财报 1/1 成功" in snap.message
+
+        # Run 2: Now Theme A has 0 missing financials -> MISSING_ONLY must make 0 external financial calls!
+        task2 = submit_sync_task(
+            db,
+            task_type="FULL_SYNC",
+            theme_slug=theme_a.slug,
+            include_market=True,
+            financials_mode="MISSING_ONLY",
+            session_factory=Session,
+            market_runner=_fake_market_runner,
+            financials_runner=_fake_fin_runner,
+        )
+        for _ in range(50):
+            snap2 = get_task_snapshot(db, task2.task_id)
+            if snap2 and snap2.status in {"SUCCESS", "PARTIAL", "FAILED"}:
+                break
+            time.sleep(0.03)
+        assert snap2 is not None and snap2.status == "SUCCESS"
+        assert len(fin_calls) == 1  # Still 1: zero redundant financial API calls!
+        assert "0 家需补录" in snap2.message
