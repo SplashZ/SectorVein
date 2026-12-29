@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ArrowLeft,
@@ -7,18 +7,22 @@ import {
   ChevronDown,
   Crown,
   Database,
+  GitBranch,
   Layers,
   Maximize2,
   MoreHorizontal,
   Plus,
   RefreshCw,
   Search,
+  ShieldCheck,
   Sparkles,
   Upload,
   X,
 } from 'lucide-react';
 import type { GraphNodeData, QuickFilter, ThemeSummary } from '../../types/graph';
+import { formatSyncTimestamp } from '../../utils/financialFormat';
 import { searchEntities } from '../../utils/searchMatch';
+import { formatTopologyFreshnessLabel } from '../../utils/topologyRefreshHelper';
 
 interface TopToolbarProps {
   theme: ThemeSummary;
@@ -27,6 +31,7 @@ interface TopToolbarProps {
   filter: QuickFilter;
   isSyncingMarket: boolean;
   isSyncingFinancials: boolean;
+  isRefreshingTopology?: boolean;
   onBackToHub: () => void;
   onSwitchTheme: (slug: string) => void;
   onFilterChange: (filter: QuickFilter) => void;
@@ -35,6 +40,7 @@ interface TopToolbarProps {
   onOpenAddEntity: () => void;
   onSyncMarket: () => void;
   onSyncFinancials: () => void;
+  onConfirmRefreshTopology?: () => void;
   onOpenBulkImport: () => void;
   onOpenComps: () => void;
   onOpenDiagnostics: () => void;
@@ -54,6 +60,7 @@ export function TopToolbar({
   filter,
   isSyncingMarket,
   isSyncingFinancials,
+  isRefreshingTopology = false,
   onBackToHub,
   onSwitchTheme,
   onFilterChange,
@@ -62,6 +69,7 @@ export function TopToolbar({
   onOpenAddEntity,
   onSyncMarket,
   onSyncFinancials,
+  onConfirmRefreshTopology,
   onOpenBulkImport,
   onOpenComps,
   onOpenDiagnostics,
@@ -71,7 +79,27 @@ export function TopToolbar({
   const [isThemeMenuOpen, setIsThemeMenuOpen] = useState(false);
   const [showLegend, setShowLegend] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [showTopoConfirm, setShowTopoConfirm] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const topoPopoverRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showTopoConfirm) return;
+    const onDocMouseDown = (e: MouseEvent) => {
+      if (topoPopoverRef.current && !topoPopoverRef.current.contains(e.target as Node)) {
+        setShowTopoConfirm(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowTopoConfirm(false);
+    };
+    document.addEventListener('mousedown', onDocMouseDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocMouseDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showTopoConfirm]);
 
   const matches = useMemo(() => searchEntities(nodes, query, 8), [nodes, query]);
   const relayCount = Math.max(0, theme.entity_count - theme.a_share_count - 1);
@@ -122,7 +150,7 @@ export function TopToolbar({
           {isThemeMenuOpen && (
             <div
               data-testid="theme-switcher-menu"
-              className="editorial-scroll absolute left-0 top-10 z-50 max-h-[360px] w-72 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1.5 shadow-xl"
+              className="editorial-scroll absolute left-0 top-10 z-50 max-h-[360px] w-80 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1.5 shadow-xl"
             >
               <div className="px-3 py-1 text-[11px] font-medium text-ink-muted">
                 切换已生成板块（{themes.length}）
@@ -143,17 +171,22 @@ export function TopToolbar({
                       isActive ? 'bg-blue-50/70 font-semibold text-blue-800' : 'text-ink-primary hover:bg-slate-50',
                     ].join(' ')}
                   >
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="truncate">{item.name}</span>
-                      <span
-                        className={`shrink-0 rounded-full px-1.5 py-[1px] text-[10px] font-medium ${
-                          item.source_type === 'CURATED'
-                            ? 'bg-blue-50 text-blue-700'
-                            : 'bg-teal-50 text-teal-700'
-                        }`}
-                      >
-                        {item.source_type === 'CURATED' ? '精校' : '自动'}
-                      </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate">{item.name}</span>
+                        <span
+                          className={`shrink-0 rounded-full px-1.5 py-[1px] text-[10px] font-medium ${
+                            item.source_type === 'CURATED'
+                              ? 'bg-blue-50 text-blue-700'
+                              : 'bg-teal-50 text-teal-700'
+                          }`}
+                        >
+                          {item.source_type === 'CURATED' ? '精校' : '自动'}
+                        </span>
+                      </div>
+                      <div className="tabular-nums mt-0.5 text-[10.5px] font-normal text-ink-muted">
+                        图谱更新 {formatTopologyFreshnessLabel(item)}
+                      </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5 text-[11px] text-ink-muted">
                       <span className="tabular-nums">{item.a_share_count} 股</span>
@@ -351,7 +384,7 @@ export function TopToolbar({
           新增标的
         </button>
 
-        <div className="flex shrink-0 items-center rounded-lg border border-slate-200 bg-white p-0.5">
+        <div ref={topoPopoverRef} className="relative flex shrink-0 items-center rounded-lg border border-slate-200 bg-white p-0.5">
           <button
             type="button"
             data-testid="sync-market-btn"
@@ -375,6 +408,89 @@ export function TopToolbar({
             <Database className={`h-3 w-3 text-emerald-600 ${isSyncingFinancials ? 'animate-pulse' : ''}`} />
             {isSyncingFinancials ? '同步中' : '财报'}
           </button>
+          <span className="h-3.5 w-px bg-slate-200" />
+          <button
+            type="button"
+            data-testid="sync-topology-btn"
+            disabled={isRefreshingTopology}
+            onClick={() => setShowTopoConfirm((v) => !v)}
+            title="增量比对最新产业链拓扑成分与节点健康度（需二次确认后拉取）"
+            className={[
+              'inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md px-2 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-60',
+              showTopoConfirm
+                ? 'bg-indigo-50 text-indigo-700'
+                : 'text-ink-secondary hover:bg-slate-50 hover:text-indigo-700',
+            ].join(' ')}
+          >
+            <GitBranch className={`h-3 w-3 text-indigo-600 ${isRefreshingTopology ? 'animate-spin' : ''}`} />
+            {isRefreshingTopology ? '比对中' : '拓扑'}
+          </button>
+
+          {showTopoConfirm && (
+            <div
+              data-testid="topo-confirm-popover"
+              className="absolute right-0 top-10 z-50 w-80 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xl"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-ink-primary">
+                  <ShieldCheck className="h-4 w-4 text-indigo-600" />
+                  增量刷新产业链拓扑
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowTopoConfirm(false)}
+                  aria-label="关闭确认框"
+                  className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <div className="mt-2.5 space-y-1 rounded-lg border border-slate-100 bg-slate-50/90 px-3 py-2 text-[11px]">
+                <div className="flex items-center justify-between">
+                  <span className="text-ink-muted">最近图谱更新</span>
+                  <span className="tabular-nums font-semibold text-ink-primary">
+                    {formatTopologyFreshnessLabel(theme)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-ink-muted">最近外部核验</span>
+                  <span className="tabular-nums text-ink-secondary">
+                    {theme.last_topology_check_at
+                      ? formatSyncTimestamp(theme.last_topology_check_at)
+                      : '尚未执行外部比对'}
+                  </span>
+                </div>
+              </div>
+
+              <p className="mt-2.5 text-[11.5px] leading-relaxed text-ink-secondary">
+                将拉取「{theme.name}」外部最新成分进行<strong>只读差异比对</strong>，不会直接修改图谱；已人工锁定字段与活跃投资论点全程受保护。
+              </p>
+
+              <div className="mt-3 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowTopoConfirm(false)}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11.5px] font-medium text-ink-secondary transition hover:bg-slate-50"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  data-testid="confirm-topo-preview-btn"
+                  disabled={isRefreshingTopology}
+                  onClick={() => {
+                    setShowTopoConfirm(false);
+                    onConfirmRefreshTopology?.();
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#0F172A] px-3 py-1.5 text-[11.5px] font-semibold text-white shadow-xs transition hover:bg-slate-800 disabled:opacity-60"
+                >
+                  <GitBranch className="h-3 w-3" />
+                  确认拉取比对
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="relative shrink-0">

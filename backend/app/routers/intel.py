@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -117,6 +119,10 @@ def adopt_research_evidence(
         published_date=clean_date,
     )
     db.add(new_ev)
+    now = datetime.now(timezone.utc)
+    te.updated_at = now
+    theme.topology_updated_at = now
+    theme.updated_at = now
     db.commit()
     db.refresh(new_ev)
 

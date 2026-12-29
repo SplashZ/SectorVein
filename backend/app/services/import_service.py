@@ -809,6 +809,9 @@ def commit_bulk_import(
                 moat_tags_json=json.dumps([sub_seg], ensure_ascii=False),
                 tech_barrier_md=barrier_md,
                 revenue_exposure=f"归属「{sub_seg}」环节（批量导入建档，建议结合定期报告核实占比）",
+                origin_source="MANUAL",
+                health_status="HEALTHY",
+                health_reasons_json="[]",
             )
             db.add(te)
             db.flush()
@@ -874,6 +877,11 @@ def commit_bulk_import(
             db.rollback()
             failed_items.append(f"{code}: {sanitize_diagnostic_text(exc, max_length=100)}")
 
+    finish_now = _utcnow()
+    if committed_count > 0:
+        theme.topology_updated_at = finish_now
+        theme.updated_at = finish_now
+
     # Record audit log
     db.add(
         SyncLog(
@@ -884,7 +892,7 @@ def commit_bulk_import(
             failed_items_json=json.dumps(failed_items, ensure_ascii=False),
             provider_used="bulk_import",
             started_at=started_at,
-            finished_at=_utcnow(),
+            finished_at=finish_now,
             message=f"批量导入完成：新增 {committed_count} 家，跳过重复 {skipped_dup} 家，失败 {len(failed_items)} 家",
         )
     )

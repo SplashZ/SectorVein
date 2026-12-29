@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   ArrowRight,
   Award,
   BarChart3,
@@ -33,6 +34,7 @@ import {
   deleteThemeRelation,
   fetchEntityCrossThemes,
   fetchEntityDetail,
+  patchEntityHealthStatus,
   updateThemeEntity,
   upsertManualFinancial,
 } from '../../api/client';
@@ -230,6 +232,7 @@ export function StockDetailDrawer({
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['theme-graph', themeSlug] }),
       queryClient.invalidateQueries({ queryKey: ['entity-detail', themeSlug, entityId] }),
+      queryClient.invalidateQueries({ queryKey: ['themes'] }),
     ]);
   };
 
@@ -248,12 +251,26 @@ export function StockDetailDrawer({
   const deleteEntityMutation = useMutation({
     mutationFn: () => deleteThemeEntity(themeSlug, entityId),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['theme-graph', themeSlug] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['theme-graph', themeSlug] }),
+        queryClient.invalidateQueries({ queryKey: ['themes'] }),
+      ]);
       onNotify?.('success', '已从当前主题移除该标的（保留跨主题基础档案）');
       onEntityDeleted?.();
     },
     onError: (err) => {
       onNotify?.('error', `移除失败：${err instanceof Error ? err.message : '未知错误'}`);
+    },
+  });
+
+  const acknowledgeHealthMutation = useMutation({
+    mutationFn: () => patchEntityHealthStatus(themeSlug, entityId, 'VERIFIED_KEEP'),
+    onSuccess: async (res) => {
+      await invalidateAll();
+      onNotify?.('success', res.message);
+    },
+    onError: (err) => {
+      onNotify?.('error', `状态更新失败：${err instanceof Error ? err.message : '未知错误'}`);
     },
   });
 
@@ -529,7 +546,46 @@ export function StockDetailDrawer({
                       <Unlock className="ml-0.5 h-2.5 w-2.5 opacity-60" />
                     </button>
                   )}
+                  {data.health_status === 'VERIFIED_KEEP' && (
+                    <span
+                      title="已人工确认常驻有效，后续拓扑刷新免除失活打扰"
+                      className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-800"
+                    >
+                      <ShieldCheck className="h-2.5 w-2.5" />
+                      常驻有效
+                    </span>
+                  )}
                 </div>
+
+                {(data.health_status === 'STALE' || data.health_status === 'WATCH') && (
+                  <div
+                    data-testid="drawer-health-alert"
+                    className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-amber-200/90 bg-amber-50/85 px-3 py-2 text-[11.5px] text-amber-900"
+                  >
+                    <div className="flex min-w-0 items-start gap-1.5">
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                      <div className="min-w-0 leading-snug">
+                        <span className="font-semibold">
+                          {data.health_status === 'STALE' ? '疑似失活待复核：' : '关联度关注提示：'}
+                        </span>
+                        <span>
+                          {data.health_reasons && data.health_reasons.length > 0
+                            ? data.health_reasons.join(' · ')
+                            : '建议核实最新定期报告或互动易进展'}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="confirm-entity-keep-btn"
+                      disabled={acknowledgeHealthMutation.isPending}
+                      onClick={() => acknowledgeHealthMutation.mutate()}
+                      className="shrink-0 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 shadow-2xs transition hover:bg-amber-100 disabled:opacity-50"
+                    >
+                      {acknowledgeHealthMutation.isPending ? '保存中...' : '确认常驻有效'}
+                    </button>
+                  </div>
+                )}
 
                 {/* Live Valuation Strip for A-Share Entities */}
                 {data.entity_type === 'A_SHARE' && (

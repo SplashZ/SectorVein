@@ -61,6 +61,18 @@ def _run_lightweight_migrations(target_engine) -> None:
             if "external_code" not in cols:
                 conn.execute(text("ALTER TABLE themes ADD COLUMN external_code VARCHAR(40)"))
                 conn.execute(text("CREATE INDEX IF NOT EXISTS ix_themes_external_code ON themes (external_code)"))
+            if "topology_fingerprint" not in cols:
+                conn.execute(text("ALTER TABLE themes ADD COLUMN topology_fingerprint VARCHAR(64)"))
+            if "topology_updated_at" not in cols:
+                conn.execute(text("ALTER TABLE themes ADD COLUMN topology_updated_at DATETIME"))
+            if "last_topology_check_at" not in cols:
+                conn.execute(text("ALTER TABLE themes ADD COLUMN last_topology_check_at DATETIME"))
+            conn.execute(
+                text(
+                    "UPDATE themes SET topology_updated_at = COALESCE(updated_at, created_at) "
+                    "WHERE topology_updated_at IS NULL"
+                )
+            )
             conn.execute(
                 text(
                     "UPDATE themes SET external_code = '0018' "
@@ -84,10 +96,43 @@ def _run_lightweight_migrations(target_engine) -> None:
                     conn.execute(text(ddl))
 
         te_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(theme_entities)")).fetchall()}
-        if te_cols and "manual_fields_json" not in te_cols:
-            conn.execute(
-                text("ALTER TABLE theme_entities ADD COLUMN manual_fields_json TEXT NOT NULL DEFAULT '[]'")
-            )
+        if te_cols:
+            if "manual_fields_json" not in te_cols:
+                conn.execute(
+                    text("ALTER TABLE theme_entities ADD COLUMN manual_fields_json TEXT NOT NULL DEFAULT '[]'")
+                )
+            if "origin_source" not in te_cols:
+                conn.execute(
+                    text("ALTER TABLE theme_entities ADD COLUMN origin_source VARCHAR(24) NOT NULL DEFAULT 'SEED'")
+                )
+                conn.execute(
+                    text(
+                        "UPDATE theme_entities SET origin_source = 'AUTO_EM' "
+                        "WHERE theme_id IN ("
+                        "SELECT id FROM themes WHERE source_type = 'AUTO' "
+                        "AND lower(COALESCE(external_code, '')) LIKE 'em:%'"
+                        ")"
+                    )
+                )
+                conn.execute(
+                    text(
+                        "UPDATE theme_entities SET origin_source = 'AUTO_JYS' "
+                        "WHERE theme_id IN ("
+                        "SELECT id FROM themes WHERE source_type = 'AUTO' "
+                        "AND lower(COALESCE(external_code, '')) NOT LIKE 'em:%'"
+                        ")"
+                    )
+                )
+            if "last_seen_in_source_at" not in te_cols:
+                conn.execute(text("ALTER TABLE theme_entities ADD COLUMN last_seen_in_source_at DATETIME"))
+            if "health_status" not in te_cols:
+                conn.execute(
+                    text("ALTER TABLE theme_entities ADD COLUMN health_status VARCHAR(20) NOT NULL DEFAULT 'HEALTHY'")
+                )
+            if "health_reasons_json" not in te_cols:
+                conn.execute(
+                    text("ALTER TABLE theme_entities ADD COLUMN health_reasons_json TEXT NOT NULL DEFAULT '[]'")
+                )
 
 
 def init_db(target_engine=None) -> None:

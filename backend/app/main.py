@@ -23,13 +23,14 @@ from .routers import sync as sync_router
 from .routers import tasks as tasks_router
 from .routers import theses as theses_router
 from .routers import themes as themes_router
+from .routers import topology as topology_router
 from .schemas import HealthOut
 from .seed_loader import load_all_seed_files
 from .services.catalog_service import ensure_catalog_fresh_async
 from .services.sync_service import sync_market_snapshots
 from .services.task_manager import recover_interrupted_tasks
 
-APP_VERSION = "1.6.0-m10"
+APP_VERSION = "1.7.0-m11"
 logger = logging.getLogger(__name__)
 
 
@@ -107,6 +108,7 @@ def create_app() -> FastAPI:
 
     app.include_router(catalog_router.router)
     app.include_router(themes_router.router)
+    app.include_router(topology_router.router)
     app.include_router(comps_router.router)
     app.include_router(theses_router.router)
     app.include_router(ai_audit_router.router)

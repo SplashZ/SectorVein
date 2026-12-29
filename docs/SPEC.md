@@ -28,6 +28,7 @@
 - **M8（批量智能导入与跨主题反查）**：剪贴板/CSV/Excel/可选 Vision 截图两段式批量导入、个股跨主题与所属外部概念反查
 - **M9（同环节横向对比、热力图与论点复盘）**：机构级 A 股 Comps 横向对比大表（剔除负分母+中位数+缺项明示）、节点热力着色切换（涨跌幅/PE/资金流/纯度）、投资论点 `1M/3M/6M` 固定周期复盘、定性人工防覆盖锁与研报卡 PNG/Markdown 导出
 - **M10（只读 MCP 与可选 AI 研报审计）**：严格只读 MCP stdio 服务、可选 AI 研报提取草稿 + `report_audit` 1% 容差数值防幻觉审计
+- **M11（智能增量拓扑刷新、失活节点审阅与双端时效重设计）**：顶部三联同步胶囊（`行情 | 财报 | 拓扑` + 防误触二次确认浮层）、源直连与 SHA-256 快照指纹短路、防断崖骤降熔断（Sanity Drop Guard）、`origin_source` 溯源与五维失活量化评分、保护白名单与保守默认「降级沉底」两段式审阅台（Preview → 单事务 Commit + 连通性自愈 + 预取行情复用）、首页板块卡片「双轨时效底栏」与画布右下角「三段式时效状态铭牌」重排版
 
 > 仍保持 Out-of-Scope：实盘/模拟下单与券商交易连接、多国回测与期权/加密引擎、多用户权限鉴权与云端多租户部署、画布自由拖拽建边。
 
@@ -188,6 +189,9 @@
 | `POST /api/themes/{slug}/entities/{entity_id}/ai-extract` | 可选 LLM 研报结构化草稿提取（未配 `LLM_API_KEY` 时零 Key 优雅降级并仍执行免费审计；强制过 `report_audit`，绝不自动写库） |
 | `POST /api/themes/{slug}/entities/{entity_id}/ai-extract-pdf` | 上传 PDF 研报提取草稿（`%PDF-` 魔数校验 + 可选 `pypdf` 降级提示 + 强制防幻觉审计） |
 | `POST /api/themes/{slug}/entities/{entity_id}/ai-apply` | 人工确认采纳草稿（默认跳过 `manual_fields_json` 人工锁字段并硬拒含占位词草稿） |
+| `POST /api/themes/{slug}/topology/refresh-preview` | 增量拓扑刷新只读预览（源直连/自动解析绑定、完整性防断崖熔断、SHA-256 指纹短路、差集腾讯行情批查、五维失活评分与双锁合并预览，0 业务表脏写） |
+| `POST /api/themes/{slug}/topology/refresh-commit` | 提交人工确认的增量拓扑变更（单事务原子入图/追加证据/降级沉底/移出主题、连通性自愈补边、复用预取行情落库并刷新 `topology_updated_at`） |
+| `PATCH /api/themes/{slug}/entities/{entity_id}/health` | 抽屉快捷更新节点健康审阅状态（如一键标记 `VERIFIED_KEEP` 确认有效常驻并解除失活警示） |
 
 ---
 

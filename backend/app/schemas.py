@@ -35,8 +35,11 @@ class ThemeSummaryOut(_Schema):
     entity_count: int
     a_share_count: int
     segment_count: int = 0
+    stale_count: int = 0
     core_leaders: list[str] = Field(default_factory=list)
     last_market_sync_at: datetime | None = None
+    topology_updated_at: datetime | None = None
+    last_topology_check_at: datetime | None = None
     updated_at: datetime | None = None
 
 
@@ -121,6 +124,9 @@ class GraphNodeOut(_Schema):
     products_count: int
     evidences_count: int
     jys_exaggerated_count: int = 0
+    origin_source: str = "SEED"
+    health_status: Literal["HEALTHY", "WATCH", "STALE", "VERIFIED_KEEP"] = "HEALTHY"
+    health_reasons: list[str] = Field(default_factory=list)
     pos_x: float | None = None
     pos_y: float | None = None
     risk_badge: Literal["NONE", "PRE_ST_HIGH", "LOCKUP_SOON"] = "NONE"
@@ -179,6 +185,9 @@ class EntityDetailOut(_Schema):
     revenue_exposure: str
     jys_logic: str | None = None
     jys_exaggerated_count: int = 0
+    origin_source: str = "SEED"
+    health_status: Literal["HEALTHY", "WATCH", "STALE", "VERIFIED_KEEP"] = "HEALTHY"
+    health_reasons: list[str] = Field(default_factory=list)
     manual_fields: list[str] = Field(default_factory=list)
     updated_at: datetime | None = None
     market: MarketSnapshotOut | None = None
@@ -808,3 +817,127 @@ class AiApplyDraftOut(_Schema):
     skipped_locked_fields: list[str] = Field(default_factory=list)
     audit: ReportAuditOut
     message: str = ""
+
+
+# ── M11 Incremental Topology Refresh & Node Health Audit Contracts ──────────
+
+
+class TopologyAddedItemOut(_Schema):
+    stock_code: str
+    name: str
+    industry: str | None = None
+    layer_code: Literal["upstream", "midstream", "downstream"]
+    sub_segment: str
+    relation_tier: Literal["DIRECT", "INDIRECT", "EQUITY"]
+    status_tier: Literal["CORE_LEADER", "KEY_PLAYER", "ELASTIC"]
+    credibility: Literal["CONFIRMED", "HIGH", "UNVERIFIED"]
+    relation_type: Literal["DIRECT_SUPPLY", "INDIRECT_SUPPLY", "EQUITY", "ECOSYSTEM"]
+    logic_summary: str
+    evidence_source_type: str = "JYS_CHAIN"
+    evidence_date: str | None = None
+    exaggerated_count: int = 0
+    total_mv: float | None = None
+    pct_chg: float | None = None
+    turnover_yi: float | None = None
+    default_checked: bool = True
+
+
+class TopologyUpdatedItemOut(_Schema):
+    entity_id: int
+    stock_code: str | None = None
+    name: str
+    sub_segment: str
+    origin_source: str
+    new_evidence_title: str | None = None
+    new_evidence_excerpt: str | None = None
+    new_evidence_date: str | None = None
+    new_evidence_source_type: str | None = None
+    updated_fields: list[str] = Field(default_factory=list)
+    skipped_locked_fields: list[str] = Field(default_factory=list)
+    change_summary: str
+
+
+class TopologyStaleSignalOut(_Schema):
+    code: str
+    label: str
+    weight: int
+    severity: Literal["HIGH", "MEDIUM", "LOW"]
+
+
+class TopologyStaleItemOut(_Schema):
+    entity_id: int
+    stock_code: str | None = None
+    name: str
+    layer_code: str
+    sub_segment: str
+    status_tier: str
+    credibility: str
+    origin_source: str
+    staleness_score: int
+    signals: list[TopologyStaleSignalOut] = Field(default_factory=list)
+    is_protected: bool = False
+    protection_reasons: list[str] = Field(default_factory=list)
+    recommended_action: Literal["KEEP", "DEMOTE", "REMOVE", "VERIFY_KEEP"] = "DEMOTE"
+
+
+class TopologyRefreshPreviewIn(BaseModel):
+    force_compare: bool = False
+
+
+class TopologyRefreshPreviewOut(_Schema):
+    preview_id: str
+    decision: Literal["UP_TO_DATE", "HAS_DIFF", "SANITY_GUARD_ABORTED"]
+    theme_slug: str
+    upstream_count: int = 0
+    existing_a_share_count: int = 0
+    unchanged_count: int = 0
+    sanity_warning: str | None = None
+    added_candidates: list[TopologyAddedItemOut] = Field(default_factory=list)
+    updated_items: list[TopologyUpdatedItemOut] = Field(default_factory=list)
+    stale_items: list[TopologyStaleItemOut] = Field(default_factory=list)
+    checked_at: datetime
+    message: str
+
+
+class TopologyAddedCommitItemIn(BaseModel):
+    stock_code: str = Field(..., min_length=6, max_length=16)
+    layer_code: Literal["upstream", "midstream", "downstream"] | None = None
+    sub_segment: str | None = Field(default=None, max_length=80)
+    status_tier: Literal["CORE_LEADER", "KEY_PLAYER", "ELASTIC"] | None = None
+
+
+class TopologyStaleActionIn(BaseModel):
+    entity_id: int
+    action: Literal["KEEP", "DEMOTE", "REMOVE", "VERIFY_KEEP"]
+
+
+class TopologyRefreshCommitIn(BaseModel):
+    preview_id: str = Field(..., min_length=4, max_length=80)
+    accept_added: list[TopologyAddedCommitItemIn] = Field(default_factory=list)
+    accept_updated_entity_ids: list[int] = Field(default_factory=list)
+    stale_actions: list[TopologyStaleActionIn] = Field(default_factory=list)
+
+
+class TopologyRefreshCommitOut(_Schema):
+    theme_slug: str
+    added_count: int = 0
+    updated_count: int = 0
+    demoted_count: int = 0
+    removed_count: int = 0
+    verified_keep_count: int = 0
+    healed_edges_count: int = 0
+    persisted_quotes_count: int = 0
+    topology_updated_at: datetime
+    message: str
+
+
+class EntityHealthPatchIn(BaseModel):
+    health_status: Literal["HEALTHY", "VERIFIED_KEEP"] = "VERIFIED_KEEP"
+
+
+class EntityHealthPatchOut(_Schema):
+    entity_id: int
+    health_status: Literal["HEALTHY", "WATCH", "STALE", "VERIFIED_KEEP"]
+    health_reasons: list[str] = Field(default_factory=list)
+    topology_updated_at: datetime | None = None
+    message: str

@@ -47,6 +47,18 @@ REQUIRED_MARKET_COLS = {
     "is_stale",
     "fallback_from",
 }
+REQUIRED_THEME_COLS = {
+    "topology_fingerprint",
+    "topology_updated_at",
+    "last_topology_check_at",
+}
+REQUIRED_THEME_ENTITY_COLS = {
+    "manual_fields_json",
+    "origin_source",
+    "last_seen_in_source_at",
+    "health_status",
+    "health_reasons_json",
+}
 
 
 def run_doctor(*, offline: bool = True) -> dict:
@@ -87,14 +99,20 @@ def run_doctor(*, offline: bool = True) -> dict:
                 integrity = conn.execute("PRAGMA integrity_check").fetchone()
                 tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
                 ms_cols = {row[1] for row in conn.execute("PRAGMA table_info(market_snapshots)").fetchall()}
+                th_cols = {row[1] for row in conn.execute("PRAGMA table_info(themes)").fetchall()}
+                te_cols = {row[1] for row in conn.execute("PRAGMA table_info(theme_entities)").fetchall()}
             missing_tables = sorted(set(REQUIRED_TABLES) - tables)
-            missing_cols = sorted(REQUIRED_MARKET_COLS - ms_cols)
+            missing_cols = sorted(
+                (REQUIRED_MARKET_COLS - ms_cols)
+                | (REQUIRED_THEME_COLS - th_cols)
+                | (REQUIRED_THEME_ENTITY_COLS - te_cols)
+            )
             if integrity and integrity[0] == "ok" and not missing_tables and not missing_cols:
                 checks.append(
                     {
                         "name": "sqlite_schema_integrity",
                         "status": "OK",
-                        "detail": f"SQLite 完整性 OK（{len(tables)} 张表，M6 扩展列齐全）",
+                        "detail": f"SQLite 完整性 OK（{len(tables)} 张表，M6–M11 扩展列齐全）",
                     }
                 )
             else:

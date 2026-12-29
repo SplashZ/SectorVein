@@ -5,6 +5,8 @@ export type Credibility = 'CONFIRMED' | 'HIGH' | 'UNVERIFIED';
 export type RelationType = 'DIRECT_SUPPLY' | 'INDIRECT_SUPPLY' | 'EQUITY' | 'ECOSYSTEM';
 export type QuickFilter = 'ALL' | 'CORE_ONLY' | 'DIRECT_ONLY' | 'A_SHARE_ONLY';
 export type HeatmapMode = 'STANDARD' | 'PCT_CHG' | 'PE_VALUATION' | 'FUND_FLOW' | 'PURITY';
+export type NodeHealthStatus = 'HEALTHY' | 'WATCH' | 'STALE' | 'VERIFIED_KEEP';
+export type NodeOriginSource = 'SEED' | 'AUTO_JYS' | 'AUTO_EM' | 'MANUAL' | string;
 
 export interface ThemeSummary {
   id: number;
@@ -18,8 +20,11 @@ export interface ThemeSummary {
   entity_count: number;
   a_share_count: number;
   segment_count: number;
+  stale_count?: number;
   core_leaders: string[];
   last_market_sync_at: string | null;
+  topology_updated_at?: string | null;
+  last_topology_check_at?: string | null;
   updated_at: string | null;
 }
 
@@ -68,6 +73,9 @@ export interface GraphNodeData {
   products_count: number;
   evidences_count: number;
   jys_exaggerated_count: number;
+  origin_source?: NodeOriginSource;
+  health_status?: NodeHealthStatus;
+  health_reasons?: string[];
   pos_x: number | null;
   pos_y: number | null;
   risk_badge?: 'NONE' | 'PRE_ST_HIGH' | 'LOCKUP_SOON';
@@ -162,6 +170,9 @@ export interface EntityDetail {
   revenue_exposure: string;
   jys_logic: string | null;
   jys_exaggerated_count: number;
+  origin_source?: NodeOriginSource;
+  health_status?: NodeHealthStatus;
+  health_reasons?: string[];
   manual_fields?: string[];
   updated_at: string | null;
   market: MarketSnapshot | null;
@@ -813,5 +824,120 @@ export interface AiApplyDraftResponse {
   applied_fields: string[];
   skipped_locked_fields: string[];
   audit: ReportAuditResult;
+  message: string;
+}
+
+export interface TopologyAddedItem {
+  stock_code: string;
+  name: string;
+  industry: string | null;
+  layer_code: 'upstream' | 'midstream' | 'downstream';
+  sub_segment: string;
+  relation_tier: 'DIRECT' | 'INDIRECT' | 'EQUITY';
+  status_tier: StatusTier;
+  credibility: Credibility;
+  relation_type: RelationType;
+  logic_summary: string;
+  evidence_source_type: string;
+  evidence_date: string | null;
+  exaggerated_count: number;
+  total_mv: number | null;
+  pct_chg: number | null;
+  turnover_yi: number | null;
+  default_checked: boolean;
+}
+
+export interface TopologyUpdatedItem {
+  entity_id: number;
+  stock_code: string | null;
+  name: string;
+  sub_segment: string;
+  origin_source: string;
+  new_evidence_title: string | null;
+  new_evidence_excerpt: string | null;
+  new_evidence_date: string | null;
+  new_evidence_source_type: string | null;
+  updated_fields: string[];
+  skipped_locked_fields: string[];
+  change_summary: string;
+}
+
+export interface TopologyStaleSignal {
+  code: string;
+  label: string;
+  weight: number;
+  severity: 'HIGH' | 'MEDIUM' | 'LOW';
+}
+
+export type StaleResolutionAction = 'KEEP' | 'DEMOTE' | 'REMOVE' | 'VERIFY_KEEP';
+
+export interface TopologyStaleItem {
+  entity_id: number;
+  stock_code: string | null;
+  name: string;
+  layer_code: string;
+  sub_segment: string;
+  status_tier: StatusTier;
+  credibility: Credibility;
+  origin_source: string;
+  staleness_score: number;
+  signals: TopologyStaleSignal[];
+  is_protected: boolean;
+  protection_reasons: string[];
+  recommended_action: StaleResolutionAction;
+}
+
+export interface TopologyRefreshPreviewResponse {
+  preview_id: string;
+  decision: 'UP_TO_DATE' | 'HAS_DIFF' | 'SANITY_GUARD_ABORTED';
+  theme_slug: string;
+  upstream_count: number;
+  existing_a_share_count: number;
+  unchanged_count: number;
+  sanity_warning: string | null;
+  added_candidates: TopologyAddedItem[];
+  updated_items: TopologyUpdatedItem[];
+  stale_items: TopologyStaleItem[];
+  checked_at: string;
+  message: string;
+}
+
+export interface TopologyAddedCommitItem {
+  stock_code: string;
+  layer_code?: 'upstream' | 'midstream' | 'downstream';
+  sub_segment?: string;
+  status_tier?: StatusTier;
+}
+
+export interface TopologyStaleActionInput {
+  entity_id: number;
+  action: StaleResolutionAction;
+}
+
+export interface TopologyRefreshCommitPayload {
+  preview_id: string;
+  accept_added: TopologyAddedCommitItem[];
+  accept_updated_entity_ids: number[];
+  stale_actions: TopologyStaleActionInput[];
+}
+
+export interface TopologyRefreshCommitResponse {
+  theme_slug: string;
+  added_count: number;
+  updated_count: number;
+  demoted_count: number;
+  removed_count: number;
+  verified_keep_count: number;
+  healed_edges_count: number;
+  persisted_quotes_count: number;
+  topology_updated_at: string;
+  message: string;
+}
+
+export interface EntityHealthPatchResponse {
+  entity_id: number;
+  health_status: NodeHealthStatus;
+  health_reasons: string[];
+  topology_updated_at: string | null;
   message: string;
 }

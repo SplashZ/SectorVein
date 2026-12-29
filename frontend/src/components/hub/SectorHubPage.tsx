@@ -8,6 +8,7 @@ import {
   Clock,
   Crown,
   Flame,
+  GitBranch,
   Layers,
   Loader2,
   Lock,
@@ -37,6 +38,7 @@ import {
   getNeutralCategoryLabel,
   searchCatalogSectors,
 } from '../../utils/sectorSearch';
+import { formatTopologyFreshnessLabel } from '../../utils/topologyRefreshHelper';
 
 interface SectorHubPageProps {
   themes: ThemeSummary[];
@@ -775,6 +777,14 @@ export function SectorHubPage({
                           >
                             {isCurated ? '精校研报' : '自动生成'}
                           </span>
+                          {(theme.stale_count ?? 0) > 0 && (
+                            <span
+                              title={`该图谱有 ${theme.stale_count} 家疑似失活标的待复核`}
+                              className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800"
+                            >
+                              待复核 {theme.stale_count}
+                            </span>
+                          )}
                         </div>
 
                         <div
@@ -863,16 +873,48 @@ export function SectorHubPage({
                       )}
                     </div>
 
-                    {/* Footer */}
-                    <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-[12px]">
-                      <span className="tabular-nums text-ink-muted">
-                        {theme.last_market_sync_at
-                          ? `行情同步 ${formatSyncTimestamp(theme.last_market_sync_at)}`
-                          : '尚未同步实盘行情'}
-                      </span>
-                      <span className="inline-flex items-center gap-1 font-semibold text-blue-600 transition group-hover:translate-x-0.5">
+                    {/* Dual-Track Freshness Footer */}
+                    <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-100 pt-3.5">
+                      <div className="min-w-0 space-y-1 text-[11.5px]">
+                        <div
+                          data-testid={`hub-card-topo-time-${theme.slug}`}
+                          title={
+                            theme.last_topology_check_at
+                              ? `图谱结构最近更新：${formatTopologyFreshnessLabel(theme)}（最近外部比对：${formatSyncTimestamp(
+                                  theme.last_topology_check_at,
+                                )}）`
+                              : `图谱结构最近更新：${formatTopologyFreshnessLabel(theme)}`
+                          }
+                          className="flex items-center gap-1.5 truncate"
+                        >
+                          <GitBranch className="h-3 w-3 shrink-0 text-indigo-600" />
+                          <span className="shrink-0 text-ink-muted">图谱更新</span>
+                          <span className="tabular-nums truncate font-semibold text-ink-primary">
+                            {formatTopologyFreshnessLabel(theme)}
+                          </span>
+                        </div>
+
+                        <div
+                          data-testid={`hub-card-market-time-${theme.slug}`}
+                          className="flex items-center gap-1.5 truncate"
+                        >
+                          <span
+                            className={`mx-[3px] h-1.5 w-1.5 shrink-0 rounded-full ${
+                              theme.last_market_sync_at ? 'bg-emerald-500' : 'bg-slate-300'
+                            }`}
+                          />
+                          <span className="shrink-0 text-ink-muted">行情同步</span>
+                          <span className="tabular-nums truncate text-ink-secondary">
+                            {theme.last_market_sync_at
+                              ? formatSyncTimestamp(theme.last_market_sync_at)
+                              : '待同步实盘'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200/90 bg-slate-50/90 px-3 py-1.5 text-[12px] font-semibold text-ink-primary transition group-hover:border-blue-600 group-hover:bg-blue-600 group-hover:text-white">
                         进入图谱
-                        <ArrowRight className="h-3.5 w-3.5" />
+                        <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                       </span>
                     </div>
                   </div>

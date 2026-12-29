@@ -22,6 +22,7 @@
 | **M8** | 批量智能导入（文本/CSV/Excel/可选截图）与跨主题反查 | `DONE` | 文本/CSV/Excel（UTF-8/16/GBK + ZIP 魔数）/可选 Vision 截图（零 Key 优雅降级+图片魔数校验）两段式审核入图 + NFKC 名称解析/歧义待选 + 本地跨主题与按需东财 `spt=3` 概念反查（过滤宽基伪概念）；pytest 35/35 + Vitest 30/30 + 浏览器实景 F5 闭环与 0 报错验收 |
 | **M9** | 同环节横向对比（Comps）、画布热力图与论点复盘 | `DONE` | 28 位 Decimal 机构级 Comps（剔除负分母+P25/中位/P75+低样本/缺项披露）+ 5 模式低饱和画布热力着色（零几何变动+图例）+ `1M/3M/6M` 严格无前瞻投资论点复盘 + 定性 `manual_fields_json` 人工锁 + 2x PNG/Markdown 研报导出 + 友好中文降级提示；pytest 39/39 + Vitest 33/33 + 浏览器全链路验收 |
 | **M10** | 只读 MCP Server 与可选 AI 研报防幻觉审计 | `DONE` | 28 位 Decimal 1% 容差 `report_audit`（含括号负数/占位词/无出处份额检测）+ 零 Key 优雅降级 `ai_extractor`（仅草稿+人工锁保护+PDF 魔数校验）+ 严格 6 工具只读 MCP stdio 服务（纯 stderr 日志/零 `print()`/脱敏错误）+ 抽屉 Tab 3 审计卡；pytest 42/42 + Vitest 34/34 + 全量终验通过 |
+| **M11** | 智能增量拓扑刷新、失活节点审阅与双端时效重设计 | `DONE` | 幂等迁列（`topology_fingerprint`/`topology_updated_at`/`last_topology_check_at` + `origin_source`/`health_status`）+ 双源指纹短路与防断崖熔断 + 五维失活评分与保守默认降级审阅台 + 工具栏二次确认浮层 + 首页双轨时效底栏与画布三段式铭牌；pytest 48/48 + Vitest 37/37 + 实盘审阅入图与 0 重叠浏览器验收 |
 
 ---
 
@@ -133,6 +134,15 @@
 
 ---
 
+## M11：智能增量拓扑刷新、失活节点审阅与双端时效重设计 Checklist（已完成）
+
+- [x] 模型与无损迁移：`Theme` 幂等迁列新增 `topology_fingerprint` / `topology_updated_at`（回填存量时间）/ `last_topology_check_at`；`ThemeEntity` 幂等迁列新增 `origin_source`（按 `SEED` / `AUTO_JYS` / `AUTO_EM` / `MANUAL` 溯源回填）/ `last_seen_in_source_at` / `health_status` / `health_reasons_json`；全写路径（建图/种子/CRUD/批量导入/证据采纳/AI草稿应用）联动刷新 `topology_updated_at`
+- [x] 高效·稳定·精准增量引擎：新增 `services/topology_refresh_service.py` 与 `routers/topology.py`（`POST .../topology/refresh-preview`、`POST .../topology/refresh-commit`、`PATCH .../entities/{id}/health`），落地绑定源直连、SHA-256 快照指纹短路、差集腾讯行情批查与落库复用、上游断崖骤降熔断（Sanity Drop Guard）、五维失活量化评分、保护白名单（人工锁/活跃论点/近期实锤/`VERIFIED_KEEP`）、保守默认「降级沉底」与提交前连通性自愈（0 孤立节点/0 悬空边）
+- [x] 双端时效重排版与防误触审阅 UI：升级 `TopToolbar.tsx` 为 `行情 | 财报 | 拓扑` 三联胶囊 + 防误触二次确认浮层 + 板块下拉菜单图谱更新时间；重设计 `SectorHubPage.tsx` 研报封面卡「双轨时效底栏」与 `App.tsx` 右下角「三段式时效状态铭牌」；交付 `TopologyRefreshModal.tsx`、`topologyRefreshHelper.ts`、节点卡零几何漂移 `待复核` 微标与抽屉一键确认常驻有效
+- [x] 全量门禁与实盘浏览器 QA 通过：`scripts/verify_all.ps1` 7/7 全绿（`doctor` 16 表扩展列齐全、后端 `pytest` 48/48、前端 `vitest` 37/37、`tsc && vite build` 0 错）+ 隔离端 `1440×900` 实景验证（单行 `56px` 工具栏、二次确认 0 提前请求、实盘比对 67 股并原子提交新增 1 家+更新 10 家线索、时效同步刷新为 `12-29 18:39`、35 卡全程 0 重叠、抽屉防遮挡 `382.65px`、0 console error、0 4xx/5xx）
+
+---
+
 ## 验收记录日志
 
 - **2026-12-03 · M0 通过**：
@@ -225,3 +235,11 @@
     - 后端门禁：`pytest backend/tests/ -v` → **42/42 PASSED**（含 M10 3 项防幻觉容差/负数/份额、零 Key AI 与人工锁、MCP 只读白名单/6 工具/脱敏/`stdout` 纯净测试）；
     - 前端门禁：`npm run test --prefix frontend` → **34/34 PASSED**（12 文件，含 `auditFormat.test.ts`）；`npm run build --prefix frontend`（`tsc --noEmit && vite build`）→ **0 报错**；
     - 浏览器实景终验（`1440×900`，隔离端 `http://127.0.0.1:5174/?theme=huawei-ascend`）：`0` console error、`0` page error、`0` 4xx/5xx（50/50 请求）、单行工具栏 `56px`（最高 `32px`）、`35` 卡 `0` 重叠、诊断弹窗验证 `v1.6.0-m10`；`英维克`（防遮挡 `308.09px`，Tab 1 `0` `/intel`）切 Tab 3 展开审计卡，实测篡改数值（`950亿 / PE 18倍 / 市占率 72%`）即时触发 `FAIL` 拦截（对比库内 `397.57亿` / `80.89x`）+ `份额复核` 黄标，实测真实市值 `397.57亿` 返回 `PASS (0.00% ≤ 1.0%)`，点击 AI 提取验证零 Key 优雅降级 HTTP `200`。
+- **2026-12-29 · M11 智能增量拓扑刷新、失活节点审阅与双端时效重设计通过（v1.7.0-m11）**：
+  - 后端增量拓扑引擎与溯源迁列：`database.py` + `models.py` 幂等扩展 `themes`（`topology_fingerprint` / `topology_updated_at` / `last_topology_check_at`）与 `theme_entities`（`origin_source` / `last_seen_in_source_at` / `health_status` / `health_reasons_json`）并无损回填存量数据；新增 `services/topology_refresh_service.py` 与 `routers/topology.py`，支持源直连、SHA-256 快照指纹短路、差集腾讯实时行情批查与入图直接落库复用、防断崖骤降保护（Sanity Drop Guard）、五维失活打分 + 白名单保护 + 保守默认「降级沉底」以及提交前孤立节点自愈补边。
+  - 前端双端时效重排版与防误触体验：`TopToolbar.tsx` 升级 `行情 | 财报 | 拓扑` 三联胶囊 + 防误触二次确认浮层 + 板块切换菜单图谱更新时间；`SectorHubPage.tsx` 重设计研报卡片「双轨时效底栏」（`图谱更新` + `行情同步` + 右对齐胶囊按钮）；`App.tsx` 升级右下角「三段式时效状态铭牌」；新增 `TopologyRefreshModal.tsx` 三栏审阅台、节点零尺寸变动 `待复核` 微标与抽屉一键确认常驻有效。
+  - 全量总门禁全绿（`scripts/verify_all.ps1`）：
+    - 静态与环境门禁：`check_static_gates.py` **0 违规（DT / ENV / YAML / MCP）**；`doctor.py --offline` **6/6 OK（16 张表，M6–M11 扩展列齐全）**；种子门禁 **8/8 OK + PASS（58 节点 / 60 边）**；
+    - 后端门禁：`pytest backend/tests/ -v` → **48/48 PASSED**（新增 `test_topology_refresh_m11.py` 5 项全链路测试：差集行情复用与指纹短路、防断崖拦截、`SEED/MANUAL` 溯源免疫与双锁/活跃论点保护、中继移除连通性自愈、旧库无损迁列回填）；
+    - 前端门禁：`npm run test --prefix frontend` → **37/37 PASSED**（13 文件，新增 `topologyRefreshHelper.test.ts`）；`npm run build --prefix frontend`（`tsc --noEmit && vite build`）→ **0 报错**；
+    - 浏览器实景 QA（`1440×900`，隔离端 `http://127.0.0.1:5174/` + 临时数据库副本）：全程 `0` console error、`0` page error、`0` HTTP 4xx/5xx；首页卡片双轨时效底栏清晰无折行；画布工具栏严格单行 `56px`（三联按钮均 `28px` 高）；点击「拓扑」弹出二次确认浮层（`0` 提前请求），点击「确认拉取比对」实盘拉取 67 家上游成分识别出 `12 新增 / 10 线索更新 / 0 失活` 并原子提交入图（新增 1 家复用预取行情 + 更新 10 家线索，图谱与切换菜单更新时间同步刷新为 `12-29 18:39`）；提交前后 `35` 张可见卡片包围盒均 **`0` 重叠**，选中 `英维克` 抽屉防遮挡余量 `382.65px`、右下角三段式铭牌自动左移避让 `16px`。

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ReactFlowProvider } from '@xyflow/react';
-import { AlertCircle, AlertTriangle, ArrowLeft, CheckCircle2, Loader2, Radio, X } from 'lucide-react';
-import { fetchSyncStatus, fetchThemeGraph, fetchThemes } from './api/client';
+import { AlertCircle, AlertTriangle, ArrowLeft, CheckCircle2, GitBranch, Loader2, Radio, X } from 'lucide-react';
+import { fetchSyncStatus, fetchThemeGraph, fetchThemes, previewTopologyRefresh } from './api/client';
 import { StockDetailDrawer } from './components/drawer/StockDetailDrawer';
 import { SupplyChainCanvas } from './components/graph/SupplyChainCanvas';
 import { SectorHubPage } from './components/hub/SectorHubPage';
@@ -11,6 +11,7 @@ import { AddEntityModal } from './components/modals/AddEntityModal';
 import { BulkImportModal } from './components/modals/BulkImportModal';
 import { DiagnosticsModal } from './components/modals/DiagnosticsModal';
 import { SegmentCompsModal } from './components/modals/SegmentCompsModal';
+import { TopologyRefreshModal } from './components/modals/TopologyRefreshModal';
 import { useSyncTasks } from './hooks/useSyncTask';
 import type {
   AsyncSyncTask,
@@ -19,11 +20,14 @@ import type {
   GraphNodeData,
   HeatmapMode,
   QuickFilter,
+  TopologyRefreshCommitResponse,
+  TopologyRefreshPreviewResponse,
 } from './types/graph';
 import { formatSyncTimestamp } from './utils/financialFormat';
 import { MAX_VISIBLE_PER_SEGMENT, makeSegmentKey } from './utils/graphLayout';
 import { computeHighlightState, filterGraph } from './utils/graphTraversal';
 import { computeTaskPercent, formatTaskProgressLabel } from './utils/syncTaskHelper';
+import { formatTopologyFreshnessLabel } from './utils/topologyRefreshHelper';
 
 interface ToastNotice {
   tone: 'success' | 'warning' | 'error';
@@ -64,6 +68,7 @@ export function App() {
     subSegment: null,
   });
   const [showDiagnostics, setShowDiagnostics] = useState(false);
+  const [topologyPreview, setTopologyPreview] = useState<TopologyRefreshPreviewResponse | null>(null);
 
   const handleNotify = useCallback((tone: ToastNotice['tone'], text: string) => {
     setToast({ tone, text });
@@ -77,6 +82,7 @@ export function App() {
       setExpandedSegments(new Set());
       setShowAddModal(false);
       setShowBulkImport(false);
+      setTopologyPreview(null);
       setCompsModal({ open: false, subSegment: null });
       setHeatmapMode('STANDARD');
     };
@@ -127,6 +133,7 @@ export function App() {
     setExpandedSegments(new Set());
     setShowAddModal(false);
     setShowBulkImport(false);
+    setTopologyPreview(null);
     setCompsModal({ open: false, subSegment: null });
     setHeatmapMode('STANDARD');
     setResetSignal((s) => s + 1);
@@ -307,6 +314,49 @@ export function App() {
     [queryClient, activeThemeSlug],
   );
 
+  const previewTopologyMutation = useMutation({
+    mutationFn: (slug: string) => previewTopologyRefresh(slug, false),
+    onSuccess: async (res) => {
+      setTopologyPreview(res);
+      await Promise.all([
+        activeThemeSlug
+          ? queryClient.invalidateQueries({ queryKey: ['theme-graph', activeThemeSlug] })
+          : Promise.resolve(),
+        queryClient.invalidateQueries({ queryKey: ['themes'] }),
+      ]);
+    },
+    onError: (err) => {
+      setToast({
+        tone: 'error',
+        text: err instanceof Error ? err.message : '拉取产业链拓扑比对失败，请稍后重试',
+      });
+    },
+  });
+
+  const handleConfirmRefreshTopology = useCallback(() => {
+    if (!activeThemeSlug || previewTopologyMutation.isPending) return;
+    previewTopologyMutation.mutate(activeThemeSlug);
+  }, [activeThemeSlug, previewTopologyMutation]);
+
+  const handleTopologyCommitted = useCallback(
+    async (res: TopologyRefreshCommitResponse) => {
+      setTopologyPreview(null);
+      await Promise.all([
+        activeThemeSlug
+          ? queryClient.invalidateQueries({ queryKey: ['theme-graph', activeThemeSlug] })
+          : Promise.resolve(),
+        queryClient.invalidateQueries({ queryKey: ['themes'] }),
+        queryClient.invalidateQueries({ queryKey: ['entity-detail'] }),
+        queryClient.invalidateQueries({ queryKey: ['sync-status'] }),
+      ]);
+      setToast({
+        tone: 'success',
+        text: res.message,
+      });
+    },
+    [queryClient, activeThemeSlug],
+  );
+
   const toastNode = toast && (
     <div
       data-testid="sync-toast"
@@ -396,7 +446,9 @@ export function App() {
   }
 
   const themeMarketSyncTime = graph.theme.last_market_sync_at;
+  const topoFreshnessLabel = formatTopologyFreshnessLabel(graph.theme);
   const activeTask = financialsTask ?? marketTask;
+  const isPreviewingTopo = previewTopologyMutation.isPending;
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-canvas">
@@ -407,6 +459,7 @@ export function App() {
         filter={filter}
         isSyncingMarket={isSyncingMarket}
         isSyncingFinancials={isSyncingFinancials}
+        isRefreshingTopology={isPreviewingTopo}
         onBackToHub={() => navigateToTheme(null)}
         onSwitchTheme={(slug) => navigateToTheme(slug)}
         onFilterChange={setFilter}
@@ -415,6 +468,7 @@ export function App() {
         onOpenAddEntity={() => setShowAddModal(true)}
         onSyncMarket={handleSyncAllMarket}
         onSyncFinancials={handleSyncAllFinancials}
+        onConfirmRefreshTopology={handleConfirmRefreshTopology}
         onOpenBulkImport={() => setShowBulkImport(true)}
         onOpenComps={() => setCompsModal({ open: true, subSegment: null })}
         onOpenDiagnostics={() => setShowDiagnostics(true)}
@@ -440,7 +494,7 @@ export function App() {
 
         {toastNode}
 
-        {/* Bottom-right live sync status / SSE progress pill */}
+        {/* Bottom-right 3-track freshness status plaque / SSE progress pill */}
         <div
           data-testid="sync-status-pill"
           style={{
@@ -449,6 +503,10 @@ export function App() {
           }}
           title={[
             activeTask ? activeTask.message : null,
+            `图谱最近更新：${topoFreshnessLabel}`,
+            graph.theme.last_topology_check_at
+              ? `最近外部拓扑比对：${formatSyncTimestamp(graph.theme.last_topology_check_at)}`
+              : null,
             themeMarketSyncTime
               ? `本板块行情最近更新：${formatSyncTimestamp(themeMarketSyncTime)}`
               : '本板块尚未同步实盘行情',
@@ -460,14 +518,21 @@ export function App() {
             .join('\n')}
           className={[
             'fixed bottom-4 z-20 flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] shadow-sm backdrop-blur-sm',
-            activeTask
+            activeTask || isPreviewingTopo
               ? 'border-blue-200/95 bg-blue-50/95 text-blue-800'
               : hasSyncAlert
                 ? 'border-red-200/90 bg-red-50/95 text-red-700'
-                : 'border-slate-200/90 bg-white/92 text-ink-secondary',
+                : 'border-slate-200/90 bg-white/95 text-ink-secondary',
           ].join(' ')}
         >
-          {activeTask ? (
+          {isPreviewingTopo ? (
+            <>
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-indigo-600" />
+              <span className="font-medium text-indigo-900">
+                正在拉取最新产业链成分进行只读增量比对...
+              </span>
+            </>
+          ) : activeTask ? (
             <>
               <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-blue-600" />
               <span className="tabular-nums max-w-[240px] truncate font-medium">
@@ -481,23 +546,44 @@ export function App() {
               </div>
             </>
           ) : (
-            <>
-              {hasSyncAlert ? (
-                <AlertTriangle className="h-3 w-3 shrink-0 text-red-500" />
-              ) : (
-                <Radio className="h-3 w-3 shrink-0 text-emerald-500" />
-              )}
-              <span className="tabular-nums">
+            <div className="tabular-nums flex items-center gap-2">
+              <span data-testid="canvas-topo-time" className="inline-flex items-center gap-1">
+                <GitBranch className="h-3 w-3 shrink-0 text-indigo-600" />
+                <span className="text-ink-muted">图谱</span>
+                <span className="font-semibold text-ink-primary">{topoFreshnessLabel}</span>
+              </span>
+              <span className="h-3 w-px bg-slate-200" />
+              <span data-testid="canvas-market-time" className="inline-flex items-center gap-1">
+                {hasSyncAlert ? (
+                  <AlertTriangle className="h-3 w-3 shrink-0 text-red-500" />
+                ) : (
+                  <Radio
+                    className={`h-3 w-3 shrink-0 ${
+                      themeMarketSyncTime ? 'text-emerald-500' : 'text-slate-300'
+                    }`}
+                  />
+                )}
                 {themeMarketSyncTime ? (
                   <>
-                    本板块行情 {formatSyncTimestamp(themeMarketSyncTime)}
-                    {finLog?.finished_at ? ` · 财报 ${formatSyncTimestamp(finLog.finished_at)}` : ''}
+                    <span className="text-ink-muted">行情</span>
+                    <span className="font-medium text-ink-secondary">
+                      {formatSyncTimestamp(themeMarketSyncTime)}
+                    </span>
                   </>
                 ) : (
-                  '尚未同步本板块实盘行情 · 可点右上角同步'
+                  <span className="text-ink-muted">行情待同步</span>
                 )}
               </span>
-            </>
+              {finLog?.finished_at && (
+                <span className="hidden items-center gap-2 xl:inline-flex">
+                  <span className="h-3 w-px bg-slate-200" />
+                  <span>
+                    <span className="text-ink-muted">财报 </span>
+                    {formatSyncTimestamp(finLog.finished_at)}
+                  </span>
+                </span>
+              )}
+            </div>
           )}
         </div>
 
@@ -556,6 +642,18 @@ export function App() {
         )}
 
         {showDiagnostics && <DiagnosticsModal onClose={() => setShowDiagnostics(false)} />}
+
+        {topologyPreview && (
+          <TopologyRefreshModal
+            themeSlug={graph.theme.slug}
+            themeName={graph.theme.name}
+            layers={graph.layers}
+            preview={topologyPreview}
+            onClose={() => setTopologyPreview(null)}
+            onCommitted={handleTopologyCommitted}
+            onNotify={handleNotify}
+          />
+        )}
       </main>
     </div>
   );

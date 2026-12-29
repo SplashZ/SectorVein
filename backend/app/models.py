@@ -36,6 +36,9 @@ class Theme(Base):
     catalyst_summary: Mapped[str] = mapped_column(Text, default="", nullable=False)
     source_type: Mapped[str] = mapped_column(String(24), default="CURATED", nullable=False)  # CURATED | AUTO
     external_code: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    topology_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    topology_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=True)
+    last_topology_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 
@@ -103,6 +106,10 @@ class ThemeEntity(Base):
     jys_logic: Mapped[str | None] = mapped_column(Text, nullable=True)
     jys_exaggerated_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     manual_fields_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    origin_source: Mapped[str] = mapped_column(String(24), default="SEED", nullable=False)  # SEED | AUTO_JYS | AUTO_EM | MANUAL
+    last_seen_in_source_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    health_status: Mapped[str] = mapped_column(String(20), default="HEALTHY", nullable=False)  # HEALTHY | WATCH | STALE | VERIFIED_KEEP
+    health_reasons_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
     pos_x: Mapped[float | None] = mapped_column(Float, nullable=True)
     pos_y: Mapped[float | None] = mapped_column(Float, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)

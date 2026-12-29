@@ -363,7 +363,12 @@ def apply_ai_research_draft(
         te.manual_fields_json = json.dumps(
             sorted(locked & LOCKABLE_QUALITATIVE_FIELDS), ensure_ascii=False
         )
-        te.updated_at = datetime.now(timezone.utc)
+        now = datetime.now(timezone.utc)
+        te.updated_at = now
+        parent_theme = db.get(Theme, te.theme_id)
+        if parent_theme is not None:
+            parent_theme.topology_updated_at = now
+            parent_theme.updated_at = now
         db.commit()
 
     msg = f"已采纳 {len(applied)} 项草稿字段"

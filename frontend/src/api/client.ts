@@ -14,6 +14,7 @@ import type {
   EntityCreatePayload,
   EntityCrossThemesResponse,
   EntityDetail,
+  EntityHealthPatchResponse,
   EntityIntelResponse,
   EntityUpdatePayload,
   FinancialOverridePayload,
@@ -36,6 +37,9 @@ import type {
   ThesisCreatePayload,
   ThesisItem,
   ThesisUpdatePayload,
+  TopologyRefreshCommitPayload,
+  TopologyRefreshCommitResponse,
+  TopologyRefreshPreviewResponse,
 } from '../types/graph';
 
 const API_BASE = '/api';
@@ -458,6 +462,46 @@ export function applyAiResearchDraft(
     {
       method: 'POST',
       body: JSON.stringify({ draft, force_override_locked: forceOverrideLocked }),
+    },
+  );
+}
+
+export function previewTopologyRefresh(
+  slug: string,
+  forceCompare = false,
+): Promise<TopologyRefreshPreviewResponse> {
+  return requestJson<TopologyRefreshPreviewResponse>(
+    `/themes/${encodeURIComponent(slug)}/topology/refresh-preview`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ force_compare: forceCompare }),
+    },
+  );
+}
+
+export function commitTopologyRefresh(
+  slug: string,
+  payload: TopologyRefreshCommitPayload,
+): Promise<TopologyRefreshCommitResponse> {
+  return requestJson<TopologyRefreshCommitResponse>(
+    `/themes/${encodeURIComponent(slug)}/topology/refresh-commit`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function patchEntityHealthStatus(
+  slug: string,
+  entityId: number,
+  healthStatus: 'HEALTHY' | 'VERIFIED_KEEP' = 'VERIFIED_KEEP',
+): Promise<EntityHealthPatchResponse> {
+  return requestJson<EntityHealthPatchResponse>(
+    `/themes/${encodeURIComponent(slug)}/entities/${entityId}/health`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ health_status: healthStatus }),
     },
   );
 }

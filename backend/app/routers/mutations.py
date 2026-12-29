@@ -266,6 +266,9 @@ def create_theme_entity(
         moat_tags_json=json.dumps([t.strip() for t in payload.moat_tags if t.strip()], ensure_ascii=False),
         tech_barrier_md=payload.tech_barrier_md.strip(),
         revenue_exposure=payload.revenue_exposure.strip(),
+        origin_source="MANUAL",
+        health_status="HEALTHY",
+        health_reasons_json="[]",
     )
     db.add(te)
     db.flush()
@@ -322,6 +325,9 @@ def create_theme_entity(
                     )
                 )
 
+    now = _utcnow()
+    theme.topology_updated_at = now
+    theme.updated_at = now
     db.commit()
     return get_theme_entity_detail(slug, entity.id, db)
 
@@ -437,7 +443,10 @@ def update_theme_entity(
         locked_fields = {f for f in payload.manual_fields if f in LOCKABLE_QUALITATIVE_FIELDS}
     te.manual_fields_json = json.dumps(sorted(locked_fields), ensure_ascii=False)
 
-    te.updated_at = _utcnow()
+    now = _utcnow()
+    te.updated_at = now
+    theme.topology_updated_at = now
+    theme.updated_at = now
     db.commit()
     return get_theme_entity_detail(slug, entity_id, db)
 
@@ -466,6 +475,9 @@ def delete_theme_entity(
         )
     )
     db.delete(te)
+    now = _utcnow()
+    theme.topology_updated_at = now
+    theme.updated_at = now
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -511,6 +523,9 @@ def create_theme_relation(
         strength=payload.strength,
     )
     db.add(rel)
+    now = _utcnow()
+    theme.topology_updated_at = now
+    theme.updated_at = now
     db.commit()
     db.refresh(rel)
     return GraphEdgeOut.model_validate(rel)
@@ -529,6 +544,9 @@ def delete_theme_relation(
     if rel is None:
         raise HTTPException(status_code=404, detail=f"Relation {relation_id} not found in theme '{slug}'")
     db.delete(rel)
+    now = _utcnow()
+    theme.topology_updated_at = now
+    theme.updated_at = now
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -699,6 +717,10 @@ def import_from_jys_chain(
                 revenue_exposure="源自韭研公社线索初筛，需结合公告精修",
                 jys_logic=cand.jys_logic or None,
                 jys_exaggerated_count=cand.exaggerated_count,
+                origin_source="AUTO_JYS",
+                last_seen_in_source_at=started_at,
+                health_status="HEALTHY",
+                health_reasons_json="[]",
             )
             db.add(te)
             db.flush()
@@ -742,6 +764,10 @@ def import_from_jys_chain(
             committed_count += 1
 
     if payload.mode == "commit":
+        finish_now = _utcnow()
+        if committed_count > 0:
+            theme.topology_updated_at = finish_now
+            theme.updated_at = finish_now
         db.add(
             SyncLog(
                 sync_type="JYS_IMPORT",
@@ -751,7 +777,7 @@ def import_from_jys_chain(
                 failed_items_json="[]",
                 provider_used=provider_used,
                 started_at=started_at,
-                finished_at=_utcnow(),
+                finished_at=finish_now,
                 message=f"从 {provider_used} 导入 {committed_count} 家候选标的（过滤假股 {summary.filtered_fake_count} 家，降级待验证 {summary.downgraded_unverified_count} 家）",
             )
         )

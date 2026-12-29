@@ -414,6 +414,19 @@ export function StockEntityNode({ data }: NodeProps<Node<EntityNodeFlowData>>) {
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
+              {entity.health_status === 'STALE' && (
+                <span
+                  data-health-badge="STALE"
+                  title={
+                    entity.health_reasons && entity.health_reasons.length > 0
+                      ? `疑似失活待复核：${entity.health_reasons.join(' · ')}`
+                      : '疑似失活待复核（点击查看原因或确认常驻）'
+                  }
+                  className="whitespace-nowrap rounded-full border border-amber-300/90 bg-amber-50 px-1.5 py-[1px] text-[11px] font-semibold leading-tight text-amber-800"
+                >
+                  待复核
+                </span>
+              )}
               <span
                 style={{ fontSize: `${metaPx.toFixed(1)}px` }}
                 className={`whitespace-nowrap rounded-full px-2 py-[1px] font-semibold leading-tight ${tier.pillClass}`}

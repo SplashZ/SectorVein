@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 from typing import Any
@@ -55,6 +56,7 @@ def load_seed_data(db: Session, payload: dict[str, Any], skip_if_exists: bool = 
         db.delete(existing)
         db.flush()
 
+    now = datetime.now(timezone.utc)
     theme = Theme(
         slug=slug,
         name=theme_data["name"],
@@ -62,6 +64,7 @@ def load_seed_data(db: Session, payload: dict[str, Any], skip_if_exists: bool = 
         catalyst_summary=theme_data.get("catalyst_summary", ""),
         source_type=theme_data.get("source_type", "CURATED"),
         external_code=theme_data.get("external_code") or DEFAULT_EXTERNAL_CODES.get(slug),
+        topology_updated_at=now,
     )
     db.add(theme)
     db.flush()
@@ -119,6 +122,9 @@ def load_seed_data(db: Session, payload: dict[str, Any], skip_if_exists: bool = 
             revenue_exposure=ent_item.get("revenue_exposure", ""),
             jys_logic=ent_item.get("jys_logic"),
             jys_exaggerated_count=int(ent_item.get("jys_exaggerated_count", 0)),
+            origin_source="SEED",
+            health_status="HEALTHY",
+            health_reasons_json="[]",
             pos_x=ent_item.get("pos_x"),
             pos_y=ent_item.get("pos_y"),
         )

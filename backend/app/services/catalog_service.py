@@ -360,6 +360,18 @@ def build_theme_summary(db: Session, theme: Theme) -> ThemeSummaryOut:
         .where(ThemeEntity.theme_id == theme.id)
     )
 
+    stale_count = (
+        db.scalar(
+            select(func.count(ThemeEntity.id)).where(
+                ThemeEntity.theme_id == theme.id,
+                ThemeEntity.health_status == "STALE",
+            )
+        )
+        or 0
+    )
+
+    effective_topo_updated = theme.topology_updated_at or theme.updated_at or theme.created_at
+
     return ThemeSummaryOut(
         id=theme.id,
         slug=theme.slug,
@@ -372,8 +384,11 @@ def build_theme_summary(db: Session, theme: Theme) -> ThemeSummaryOut:
         entity_count=total,
         a_share_count=a_share,
         segment_count=seg_count,
+        stale_count=stale_count,
         core_leaders=core_leaders,
         last_market_sync_at=_ensure_utc(last_market_sync_at),
+        topology_updated_at=_ensure_utc(effective_topo_updated),
+        last_topology_check_at=_ensure_utc(theme.last_topology_check_at),
         updated_at=_ensure_utc(theme.updated_at),
     )
 
@@ -1177,6 +1192,8 @@ def generate_theme_from_candidate(
         slug = _make_theme_slug(clean_code, clean_name, db)
         top_segs_str = "、".join(seg_names[:4])
         is_concept_fallback = is_em_board_code(clean_code)
+        gen_now = _utcnow()
+        auto_origin_tag = "AUTO_EM" if is_concept_fallback else "AUTO_JYS"
         theme = Theme(
             slug=slug,
             name=clean_name,
@@ -1192,6 +1209,8 @@ def generate_theme_from_candidate(
             ),
             source_type="AUTO",
             external_code=clean_code,
+            topology_updated_at=gen_now,
+            last_topology_check_at=gen_now,
         )
         db.add(theme)
         db.flush()
@@ -1285,6 +1304,10 @@ def generate_theme_from_candidate(
                 revenue_exposure=f"归属「{cand.sub_segment}」环节，具体占比可结合年报或内联编辑补充。",
                 jys_logic=clean_logic or None,
                 jys_exaggerated_count=cand.exaggerated_count,
+                origin_source=auto_origin_tag,
+                last_seen_in_source_at=gen_now,
+                health_status="HEALTHY",
+                health_reasons_json="[]",
             )
             db.add(te)
             db.flush()
