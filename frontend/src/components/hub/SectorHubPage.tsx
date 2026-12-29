@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Clock,
   Crown,
+  Database,
   Flame,
   GitBranch,
   Layers,
@@ -754,6 +755,8 @@ export function SectorHubPage({
                 const isCurated = theme.source_type === 'CURATED';
                 const isConfirmingDel = confirmDeleteSlug === theme.slug;
                 const topoFreshness = resolveTopologyFreshness(theme);
+                const missingFinCount = theme.missing_financials_count ?? 0;
+                const hasFinSync = Boolean(theme.last_financial_sync_at);
                 return (
                   <div
                     key={theme.slug}
@@ -837,27 +840,28 @@ export function SectorHubPage({
                         {theme.catalyst_summary || theme.description}
                       </p>
 
-                      {/* Key Metrics */}
-                      <div className="mt-4 grid grid-cols-2 gap-2.5 rounded-xl border border-slate-100 bg-slate-50/75 px-3.5 py-2.5">
-                        <div>
-                          <div className="text-[11px] text-ink-muted">收录 A 股</div>
-                          <div className="tabular-nums mt-0.5 text-[15px] font-bold text-ink-primary">
+                      {/* Compact Inline Scale Metrics */}
+                      <div className="mt-3.5 flex items-center gap-4 text-[12px]">
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="text-[11px] text-ink-muted">收录 A 股</span>
+                          <span className="tabular-nums text-[15px] font-bold text-ink-primary">
                             {theme.a_share_count}
-                            <span className="ml-1 text-[11px] font-normal text-ink-muted">家</span>
-                          </div>
+                          </span>
+                          <span className="text-[11px] text-ink-muted">家</span>
                         </div>
-                        <div>
-                          <div className="text-[11px] text-ink-muted">细分赛道</div>
-                          <div className="tabular-nums mt-0.5 text-[15px] font-bold text-ink-primary">
+                        <span className="h-3.5 w-px bg-slate-200" />
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="text-[11px] text-ink-muted">细分赛道</span>
+                          <span className="tabular-nums text-[15px] font-bold text-ink-primary">
                             {theme.segment_count}
-                            <span className="ml-1 text-[11px] font-normal text-ink-muted">个</span>
-                          </div>
+                          </span>
+                          <span className="text-[11px] text-ink-muted">个</span>
                         </div>
                       </div>
 
                       {/* Core Leaders */}
                       {theme.core_leaders.length > 0 && (
-                        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-muted">
                             <Crown className="h-3 w-3 text-amber-500" />
                             代表龙头：
@@ -874,54 +878,128 @@ export function SectorHubPage({
                       )}
                     </div>
 
-                    {/* Dual-Track Freshness Footer */}
-                    <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-100 pt-3.5">
-                      <div className="min-w-0 space-y-1 text-[11.5px]">
+                    <div className="mt-4">
+                      {/* 3-Column Equal-Width Freshness Matrix: Topology | Market | Financials */}
+                      <div
+                        data-testid={`hub-card-freshness-grid-${theme.slug}`}
+                        className="grid grid-cols-3 divide-x divide-slate-200/75 rounded-xl border border-slate-200/75 bg-slate-50/75 py-2.5"
+                      >
+                        {/* Col 1: Topology */}
                         <div
                           data-testid={`hub-card-topo-time-${theme.slug}`}
                           data-topo-freshness={topoFreshness.mode}
                           title={topoFreshness.tooltipLines.join('\n')}
-                          className="flex items-center gap-1.5 truncate"
+                          className="min-w-0 px-2.5"
                         >
-                          {topoFreshness.isVerifiedLatest ? (
-                            <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-600" />
-                          ) : (
-                            <GitBranch className="h-3 w-3 shrink-0 text-indigo-600" />
-                          )}
-                          <span
-                            className={`shrink-0 ${
-                              topoFreshness.isVerifiedLatest ? 'font-medium text-emerald-700' : 'text-ink-muted'
-                            }`}
-                          >
-                            {topoFreshness.cardLabel}
-                          </span>
-                          <span className="tabular-nums truncate font-semibold text-ink-primary">
+                          <div className="flex items-center gap-1 text-[10.5px]">
+                            {topoFreshness.isVerifiedLatest ? (
+                              <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-600" />
+                            ) : (
+                              <GitBranch className="h-3 w-3 shrink-0 text-indigo-600" />
+                            )}
+                            <span
+                              className={`truncate ${
+                                topoFreshness.isVerifiedLatest
+                                  ? 'font-semibold text-emerald-700'
+                                  : 'font-medium text-ink-muted'
+                              }`}
+                            >
+                              {topoFreshness.cardLabel}
+                            </span>
+                          </div>
+                          <div className="tabular-nums mt-1 truncate whitespace-nowrap text-[11.5px] font-semibold text-ink-primary">
                             {topoFreshness.timeText}
-                          </span>
+                          </div>
                         </div>
 
+                        {/* Col 2: Market Quotes */}
                         <div
                           data-testid={`hub-card-market-time-${theme.slug}`}
-                          className="flex items-center gap-1.5 truncate"
+                          title={
+                            theme.last_market_sync_at
+                              ? `本板块实盘行情同步于：${formatSyncTimestamp(theme.last_market_sync_at)}`
+                              : '本板块尚未同步实盘行情'
+                          }
+                          className="min-w-0 px-2.5"
                         >
-                          <span
-                            className={`mx-[3px] h-1.5 w-1.5 shrink-0 rounded-full ${
-                              theme.last_market_sync_at ? 'bg-emerald-500' : 'bg-slate-300'
+                          <div className="flex items-center gap-1 text-[10.5px] font-medium text-ink-muted">
+                            <span
+                              className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                                theme.last_market_sync_at ? 'bg-emerald-500' : 'bg-slate-300'
+                              }`}
+                            />
+                            <span className="truncate">实盘行情</span>
+                          </div>
+                          <div
+                            className={`tabular-nums mt-1 truncate whitespace-nowrap text-[11.5px] font-semibold ${
+                              theme.last_market_sync_at ? 'text-ink-primary' : 'text-slate-400'
                             }`}
-                          />
-                          <span className="shrink-0 text-ink-muted">行情同步</span>
-                          <span className="tabular-nums truncate text-ink-secondary">
+                          >
                             {theme.last_market_sync_at
                               ? formatSyncTimestamp(theme.last_market_sync_at)
-                              : '待同步实盘'}
-                          </span>
+                              : '待同步'}
+                          </div>
+                        </div>
+
+                        {/* Col 3: Financial Reports */}
+                        <div
+                          data-testid={`hub-card-financial-time-${theme.slug}`}
+                          title={
+                            hasFinSync
+                              ? `本板块财报同步于：${formatSyncTimestamp(theme.last_financial_sync_at!)}${
+                                  missingFinCount > 0
+                                    ? `（尚有 ${missingFinCount}/${theme.a_share_count} 家待补齐）`
+                                    : '（全链 A 股财报均已齐备）'
+                                }`
+                              : `本板块尚未同步定期财报（共 ${theme.a_share_count} 家待同步）`
+                          }
+                          className="min-w-0 px-2.5"
+                        >
+                          <div className="flex items-center gap-1 text-[10.5px] font-medium text-ink-muted">
+                            <Database
+                              className={`h-3 w-3 shrink-0 ${
+                                hasFinSync
+                                  ? missingFinCount > 0
+                                    ? 'text-amber-500'
+                                    : 'text-emerald-600'
+                                  : 'text-slate-300'
+                              }`}
+                            />
+                            <span className="truncate">定期财报</span>
+                          </div>
+                          <div
+                            className={`tabular-nums mt-1 truncate whitespace-nowrap text-[11.5px] font-semibold ${
+                              hasFinSync ? 'text-ink-primary' : 'text-slate-400'
+                            }`}
+                          >
+                            {hasFinSync
+                              ? formatSyncTimestamp(theme.last_financial_sync_at!)
+                              : '尚未同步'}
+                          </div>
                         </div>
                       </div>
 
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200/90 bg-slate-50/90 px-3 py-1.5 text-[12px] font-semibold text-ink-primary transition group-hover:border-blue-600 group-hover:bg-blue-600 group-hover:text-white">
-                        进入图谱
-                        <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-                      </span>
+                      {/* Slim Balanced Footer Bar */}
+                      <div className="mt-3 flex items-center justify-between gap-2">
+                        <span className="truncate text-[11px]">
+                          {hasFinSync && missingFinCount > 0 ? (
+                            <span className="font-medium text-amber-700">
+                              财报缺 {missingFinCount} 家待补齐
+                            </span>
+                          ) : !hasFinSync ? (
+                            <span className="text-ink-muted">财报待同步 · 可进入全链更新</span>
+                          ) : topoFreshness.isVerifiedLatest && theme.last_market_sync_at ? (
+                            <span className="font-medium text-emerald-700">拓扑·行情·财报均已齐备</span>
+                          ) : (
+                            <span className="text-ink-muted">全链投研档案就绪</span>
+                          )}
+                        </span>
+
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200/90 bg-slate-50/90 px-3 py-1 text-[12px] font-semibold text-ink-primary transition group-hover:border-blue-600 group-hover:bg-blue-600 group-hover:text-white">
+                          进入图谱
+                          <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                        </span>
+                      </div>
                     </div>
                   </div>
                 );
